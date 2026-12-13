@@ -1,0 +1,1709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Company Game — Automated Self-Checks</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 1100px;
+      margin: 24px auto;
+      padding: 0 16px 48px;
+      color: #1f2937;
+      background: #f9fafb;
+      line-height: 1.45;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px;
+      border-radius: 10px;
+      margin-bottom: 24px;
+      border: 2px solid transparent;
+    }
+    .topbar.all-pass { background: #ecfdf5; border-color: #10b981; color: #065f46; }
+    .topbar.has-fail { background: #fef2f2; border-color: #ef4444; color: #991b1b; }
+    .topbar-status { font-size: 1.35rem; font-weight: 800; }
+    .btn {
+      background: #111827;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: #374151; }
+    .stage-card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      margin-bottom: 22px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .stage-header {
+      background: #f3f4f6;
+      padding: 12px 16px;
+      font-weight: 700;
+      font-size: 1.02rem;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 9px 12px; border-bottom: 1px solid #f0f2f5; text-align: left; vertical-align: top; }
+    th {
+      background: #fafafa;
+      font-weight: 600;
+      color: #4b5563;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    tr:last-child td { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-pass { background: #d1fae5; color: #065f46; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-fail { background: #fee2e2; color: #991b1b; }
+    .badge-pending { background: #e5e7eb; color: #4b5563; }
+    .code-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; white-space: nowrap; }
+    .warn-note { color: #92400e; font-size: 0.8rem; margin-top: 3px; }
+  </style>
+</head>
+<body>
+  <div id="topbar" class="topbar">
+    <div id="banner-text" class="topbar-status">Running checks...</div>
+    <button id="copy-btn" class="btn" type="button">Copy report</button>
+  </div>
+  <div id="stages-root"></div>
+
+
+  <!-- Hidden UI DOM sandbox (mirrors index.html screens for Stage 3 U1–U5 checks) -->
+  <div id="ui-test-sandbox" style="display:none;" aria-hidden="true">
+    <div id="header-meta"></div>
+
+    <!-- ==================== SCREEN 1: START ==================== -->
+    <section id="screen-start" class="screen active" data-screen="start">
+      <div id="resume-banner" class="banner banner-info" style="display:none;"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Start a New Game</h2>
+          <p class="card-subtitle">Run an Indian FMCG company selling a Value (V) and a Premium (P) product against 3 computer rivals. Highest cumulative net profit wins.</p>
+
+          <form id="start-form">
+            <div class="form-row">
+              <label for="input-player-name">Your name or nickname</label>
+              <input id="input-player-name" type="text" placeholder="e.g. Vatsal" maxlength="40" required />
+            </div>
+
+            <div class="form-row">
+              <label for="select-level">Difficulty level</label>
+              <select id="select-level">
+                <option value="easy">Easy — 4 segments, 2 channels, 12 decisions, no market shocks</option>
+                <option value="medium" selected>Medium — 6 segments, 3 channels (+E-comm), 16 decisions, 1 shock</option>
+                <option value="hard">Hard — 6 segments, 4 channels (+Quick-comm), 19 decisions, 2–3 shocks</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label for="select-rounds">Game length (quarters)</label>
+              <select id="select-rounds">
+                <option value="3">3 quarters</option>
+                <option value="4" selected>4 quarters</option>
+                <option value="5">5 quarters</option>
+              </select>
+            </div>
+
+            <div id="url-seed-note" class="banner banner-info" style="display:none;"></div>
+
+            <button id="btn-start-game" class="btn btn-primary btn-lg" type="submit">Start Simulation</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>How to Play</h2>
+          <p><strong>Goal:</strong> Earn the highest <strong>cumulative net profit</strong> over the played quarters. Each round represents one quarter.</p>
+          <p class="muted">Before Quarter 1 starts, the simulation runs a history quarter (Quarter 0) so you can inspect your starting business. The previous management made some decisions you may want to review.</p>
+          <h3>Quick guide to decisions</h3>
+          <ul class="how-to-list">
+            <li><strong>Price (V &amp; P):</strong> Higher prices earn more margin per unit but lower buyer demand; jumping price paid by over 5% triggers buyer churn.</li>
+            <li><strong>Discount (0–25%):</strong> Temporarily boosts demand and clears excess stock, but cuts revenue per unit.</li>
+            <li><strong>Ad budget &amp; Media split:</strong> Builds awareness across segments; match TV, Print and Digital to where your target buyers spend time.</li>
+            <li><strong>Production (lakh units):</strong> Match expected demand minus opening stock. Going above normal capacity triggers overtime costs.</li>
+            <li><strong>Quality (1–10, Med/Hard):</strong> Align with what buyers want; higher quality raises unit cost and takes two quarters to be fully noticed.</li>
+            <li><strong>Salespeople &amp; Rural %:</strong> Drives Kirana (General Trade) availability; hiring or letting staff go incurs transition costs.</li>
+            <li><strong>Trade margins (GT &amp; MT):</strong> Higher margins improve retail availability but reduce your net revenue per unit.</li>
+            <li><strong>Credit days, New plants &amp; Loans (Hard):</strong> Longer credit boosts GT reach but ties up cash and risks bad debts. New plants cost ₹2 Cr and come online two quarters later.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: ROUND ==================== -->
+    <section id="screen-round" class="screen" data-screen="round">
+      <div class="card">
+        <h2 id="round-heading">Quarter 1 — Briefing &amp; News</h2>
+        <div id="round-briefing-note" class="banner banner-info" style="display:none;"></div>
+        <ul id="round-news-list" class="news-list"></ul>
+      </div>
+
+      <div class="card">
+        <h2 id="round-last-results-title">Last Quarter's Results (Quarter 0)</h2>
+        <div id="round-last-results-mount"></div>
+      </div>
+
+      <div class="card">
+        <h2>Free Market Overview</h2>
+        <div id="round-overview-mount"></div>
+      </div>
+
+      <div class="card">
+        <h2>Research Reports (Optional)</h2>
+        <p class="card-subtitle">Each report opens immediately and covers last quarter. Its fee is added to this quarter's marketing cost.</p>
+        <div id="round-reports-mount"></div>
+        <div id="round-reports-output"></div>
+      </div>
+
+      <div class="card">
+        <h2 id="decision-form-title">Your Decisions for Quarter 1</h2>
+        <p class="card-subtitle">Every field is pre-filled with last quarter's setting. Adjust what you want to change, then submit.</p>
+
+        <form id="decision-form" novalidate>
+          <div id="decision-fields-mount"></div>
+
+          <div id="validation-errors" class="banner banner-danger" style="display:none;"></div>
+          <div id="validation-warnings" class="banner banner-warn" style="display:none;"></div>
+
+          <div class="actions-bar">
+            <span id="decision-count-label" class="muted"></span>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btn-submit-round" class="btn btn-primary btn-lg" type="submit">Submit Quarter Decisions</button>
+              <button id="btn-confirm-warnings" class="btn btn-warn btn-lg" type="button" style="display:none;">Submit Anyway (Ignore Warnings)</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 3: RESULTS ==================== -->
+    <section id="screen-results" class="screen" data-screen="results">
+      <div class="card">
+        <div class="actions-bar" style="margin-top:0; margin-bottom:12px;">
+          <h2 id="results-heading" style="margin:0;">Quarter 1 Results</h2>
+          <button id="btn-next-round-top" class="btn btn-primary" type="button">Continue to Next Quarter →</button>
+        </div>
+        <div id="results-pnl-mount"></div>
+      </div>
+
+      <div class="card">
+        <h2>Free Market Overview</h2>
+        <div id="results-overview-mount"></div>
+      </div>
+
+      <div id="results-reports-card" class="card" style="display:none;">
+        <h2>Research Reports Bought This Quarter</h2>
+        <div id="results-reports-mount"></div>
+      </div>
+
+      <div class="actions-bar">
+        <span class="muted">Progress is automatically saved to your browser.</span>
+        <button id="btn-next-round-bottom" class="btn btn-primary btn-lg" type="button">Continue to Next Quarter →</button>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 4: END ==================== -->
+    <section id="screen-end" class="screen" data-screen="end">
+      <div class="card">
+        <div class="actions-bar" style="margin-top:0; margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;">Final Leaderboard</h2>
+            <p id="end-summary-line" class="card-subtitle" style="margin:4px 0 0;"></p>
+          </div>
+          <button id="btn-play-again" class="btn btn-secondary" type="button">Play New Game</button>
+        </div>
+
+        <div id="end-seed-banner" class="banner banner-info"></div>
+        <div id="end-leaderboard-mount"></div>
+
+        <div class="grid-2" style="margin-top:16px;">
+          <div>
+            <h3>Cumulative Net Profit</h3>
+            <div class="chart-box"><canvas id="chart-end-cum"></canvas></div>
+          </div>
+          <div>
+            <h3>Net Profit by Quarter</h3>
+            <div class="chart-box"><canvas id="chart-end-round"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="end-debrief-card">
+        <h2>Coach Debrief</h2>
+        <div id="end-debrief-mount">
+          <p class="muted">Coach debrief will appear here once Stage 4 (coach.js) is added.</p>
+        </div>
+      </div>
+
+      <div class="card" id="end-whatif-card">
+        <h2>What-If Replay</h2>
+        <div id="end-whatif-mount">
+          <p class="muted">What-if simulator will appear here once Stage 4 (coach.js) is added.</p>
+        </div>
+      </div>
+
+      <div class="card" id="end-feedback-card">
+        <h2>Pilot Feedback</h2>
+        <div id="end-feedback-mount">
+          <p class="muted">Feedback form and Google Sheet logging will appear here once Stage 5 (logger.js) is added.</p>
+        </div>
+      </div>
+    </section>
+  
+  </div>
+
+  <!-- Stage 1–3 Scripts -->
+  <script src="config.js"></script>
+  <script src="engine.js"></script>
+  <script src="game.js"></script>
+  <script src="rivals.js"></script>
+  <script src="reports.js"></script>
+  <script src="coach.js"></script>
+  <script src="logger.js"></script>
+  <script src="apps-script.gs"></script>
+  <script src="ui.js"></script>
+
+  <script>
+    (async function () {
+      "use strict";
+
+      const CFG = window.GAME_CONFIG;
+      const E = window.SimEngine;
+      const G = window.GameManager;
+
+      const stages = [];
+      let totalActive = 0;
+      let totalPassed = 0;
+      let totalFailed = 0;
+
+      function addStage(title, checks) {
+        stages.push({ title, checks });
+        checks.forEach((c) => {
+          if (c.status === "PASS" || c.status === "PASS (WARN)") {
+            totalActive++;
+            totalPassed++;
+          } else if (c.status === "FAIL") {
+            totalActive++;
+            totalFailed++;
+          }
+        });
+      }
+
+      function safeCheck(id, name, fn) {
+        try {
+          const res = fn();
+          return {
+            id,
+            name,
+            status: res.ok ? (res.warn ? "PASS (WARN)" : "PASS") : "FAIL",
+            expected: res.expected,
+            actual: res.actual,
+            note: res.note || ""
+          };
+        } catch (err) {
+          return {
+            id,
+            name,
+            status: "FAIL",
+            expected: "No runtime errors",
+            actual: "ERROR: " + (err && err.message ? err.message : String(err)),
+            note: ""
+          };
+        }
+      }
+
+      async function safeCheckAsync(id, name, fn) {
+        try {
+          const res = await fn();
+          return {
+            id,
+            name,
+            status: res.ok ? (res.warn ? "PASS (WARN)" : "PASS") : "FAIL",
+            expected: res.expected,
+            actual: res.actual,
+            note: res.note || ""
+          };
+        } catch (err) {
+          return {
+            id,
+            name,
+            status: "FAIL",
+            expected: "No runtime errors",
+            actual: "ERROR: " + (err && err.message ? err.message : String(err)),
+            note: ""
+          };
+        }
+      }
+
+      function pendingCheck(id, name, expected) {
+        return { id, name, status: "NOT BUILT YET", expected: expected || "—", actual: "NOT BUILT YET", note: "" };
+      }
+
+      function formulaCheck(id, name, expected, actual, tol, unit) {
+        return safeCheck(id, name, () => {
+          const ok = Math.abs(expected - actual) <= tol;
+          const fmt = (v) => unit === "₹"
+            ? "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })
+            : Number(v).toFixed(4);
+          return { ok, expected: `${fmt(expected)} (±${tol})`, actual: fmt(actual) };
+        });
+      }
+
+      // ================================================================
+      // STAGE 1: ENGINE & SETUP CHECKS (F1–F14, E1–E9)
+      // ================================================================
+      const s1 = [];
+
+      // F1–F14: Exact formula checks
+      s1.push(formulaCheck("F1", "Price score below acceptable (UL V, P=17)", 1.1354, E.calcPriceScore(17, 19, 26, 3.0), 0.0005));
+      s1.push(formulaCheck("F2", "Price score at acceptable (UL V, P=19)", 1.0000, E.calcPriceScore(19, 19, 26, 3.0), 0.0005));
+      s1.push(formulaCheck("F3", "Price score between (UL V, P=22)", 0.6227, E.calcPriceScore(22, 19, 26, 3.0), 0.0005));
+      s1.push(formulaCheck("F4", "Price score above maximum (UL V, P=28)", 0.0762, E.calcPriceScore(28, 19, 26, 3.0), 0.0005));
+      s1.push(formulaCheck("F5", "Media fit (50/20/30 in UL)", 0.6400, E.calcMediaFit({ tv: 0.5, print: 0.2, digital: 0.3 }, { tv: 0.8, print: 0.3, digital: 0.6 }), 0.0005));
+      s1.push(formulaCheck("F6", "New awareness (ad ₹1.2 Cr, fit 0.64, k ₹40 L)", 0.7681, E.calcNewAwareness(12000000, 0.64, 4000000), 0.0005));
+      s1.push(formulaCheck("F7", "Awareness (last 0.50, new 0.7681)", 0.6608, E.calcAwareness(0.50, 0.7681), 0.0005));
+      s1.push(formulaCheck("F8", "GT coverage (13 SP, std margins, 12d)", 0.7275, E.calcGtCoverage(13, 0.06, 0.10, 12, 1), 0.0005));
+      s1.push(formulaCheck("F9", "Credit multiplier (25 credit days)", 1.0393, E.calcCreditMultiplier(25), 0.0005));
+      s1.push(formulaCheck("F10", "Loyalty (price paid up 10%)", 0.9250, E.calcLoyalty(22, 20), 0.0005));
+      s1.push(formulaCheck("F11", "Unit cost (P at quality 8, no shock)", 17.36, E.calcUnitCost("P", 8, 1), 0.0005, "₹"));
+      s1.push(safeCheck("F12", "Capacity (12 plants: normal & overtime)", () => {
+        const cap = E.calcCapacity(12);
+        const capOT = cap * (1 + CFG.costsAndFinance.overtimeMaxRatio);
+        return {
+          ok: Math.abs(cap - 9600000) <= 1 && Math.abs(capOT - 12480000) <= 1,
+          expected: "96.00 L normal; 124.80 L with overtime",
+          actual: `${(cap / 1e5).toFixed(2)} L normal; ${(capOT / 1e5).toFixed(2)} L with overtime`
+        };
+      }));
+      s1.push(formulaCheck("F13", "Overtime cost (10 plants, 95 L, ₹8 avg cost)", 1700000, E.calcOvertimeCost(9500000, E.calcCapacity(10), 8), 1, "₹"));
+      s1.push(formulaCheck("F14", "Bad debts (GT receivables ₹10 Cr, 25 days)", 1000000, E.calcBadDebts(100000000, 25), 1, "₹"));
+
+      // E1: Determinism
+      s1.push(safeCheck("E1", "Determinism (same seed & decisions twice)", () => {
+        function runOnce() {
+          let g = G.createGame({ playerName: "DetTest", level: "medium", rounds: 4, seed: 424242 });
+          for (let r = 1; r <= 3; r++) {
+            const decs = g.firms.map((f, idx) => {
+              const d = G.getDecisionsFromFirm(f);
+              if (idx === 0) {
+                d.priceV = 20.5 + r * 0.5;
+                d.priceP = 35.5 - r * 0.5;
+                d.adBudgetV = 12500000;
+                d.prodV = f.lastDemandV * 1.03;
+                d.prodP = f.lastDemandP * 1.03;
+              }
+              return d;
+            });
+            const step = E.stepRound(g, decs, g.rngState);
+            g = step.state;
+            g.rngState = step.rngState;
+          }
+          return JSON.stringify(g);
+        }
+        const a = runOnce(), b = runOnce();
+        return {
+          ok: a === b,
+          expected: "100% identical state and history across both runs",
+          actual: a === b ? `Identical (${a.length.toLocaleString()} bytes)` : "Outputs differ"
+        };
+      }));
+
+      // E2: History quarter, 20 seeds, medium
+      s1.push(safeCheck("E2", "History quarter (20 seeds, medium)", () => {
+        let minRev = Infinity, maxRev = -Infinity;
+        let minDem = Infinity, maxDem = -Infinity;
+        let minSh = Infinity, maxSh = -Infinity;
+        let warnOutside = 0;
+
+        for (let seed = 1001; seed <= 1020; seed++) {
+          const g = G.createGame({ playerName: "Sanity", level: "medium", rounds: 4, seed });
+          const r0 = g.history[0];
+          const mkt = r0.marketSizeUnits;
+          for (const f of r0.firms) {
+            const revCr = f.pnl.grossRevenueList / 1e7;
+            const demL = (f.products.V.demand + f.products.P.demand) / 1e5;
+            const shPct = ((f.products.V.demand + f.products.P.demand) / mkt) * 100;
+            minRev = Math.min(minRev, revCr); maxRev = Math.max(maxRev, revCr);
+            minDem = Math.min(minDem, demL); maxDem = Math.max(maxDem, demL);
+            minSh = Math.min(minSh, shPct); maxSh = Math.max(maxSh, shPct);
+            if (revCr < 17 || revCr > 22) warnOutside++;
+          }
+        }
+        const ok = minRev >= 15 && maxRev <= 24 && minDem >= 70 && maxDem <= 90 && minSh >= 23 && maxSh <= 27;
+        return {
+          ok,
+          warn: ok && warnOutside > 0,
+          expected: "Gross rev ₹15–24 Cr (warn outside ₹17–22 Cr); demand 70–90 L; share 23–27%",
+          actual: `Rev ₹${minRev.toFixed(2)}–${maxRev.toFixed(2)} Cr; Demand ${minDem.toFixed(1)}–${maxDem.toFixed(1)} L; Share ${minSh.toFixed(2)}–${maxSh.toFixed(2)}%`,
+          note: warnOutside > 0 ? `${warnOutside}/80 firm-rounds fell outside ₹17–22 Cr (within ₹15–24 Cr pass band due to inherited mistakes).` : ""
+        };
+      }));
+
+      // Shared 5-round Hard game for E3 & E4
+      let hardGame5 = G.createGame({ playerName: "AcctTest", level: "hard", rounds: 5, seed: 50501 });
+      for (let r = 1; r <= 5; r++) {
+        const decs = hardGame5.firms.map((f, idx) => {
+          const d = G.getDecisionsFromFirm(f);
+          if (idx === 0) {
+            if (r === 1) { d.newPlants = 1; d.creditDays = 25; }
+            if (r === 2) { d.newPlants = 3; d.adBudgetV = 50000000; d.adBudgetP = 50000000; d.salespeopleTotal = 300; d.creditDays = 60; }
+            if (r === 3) { d.adBudgetV = 12000000; d.adBudgetP = 8000000; d.salespeopleTotal = 78; d.creditDays = 12; d.newPlants = 0; }
+            if (r === 4) { d.loanDelta = 20000000; }
+            if (r === 5) { d.loanDelta = -10000000; }
+            d.prodV = f.lastDemandV * 1.05;
+            d.prodP = f.lastDemandP * 1.05;
+          }
+          return d;
+        });
+        const step = E.stepRound(hardGame5, decs, hardGame5.rngState);
+        hardGame5 = step.state;
+        hardGame5.rngState = step.rngState;
+      }
+
+      // E3: Accounting (5-round hard game)
+      s1.push(safeCheck("E3", "Accounting: stock, cash/emergency loan, target shares, cumProfit (5-round hard)", () => {
+        let stockErr = 0, cashErr = 0, shareErr = 0, cumErr = 0, emergTriggered = 0;
+        const sumNP = [0, 0, 0, 0];
+        const numSegs = hardGame5.market.segments.length;
+
+        for (let r = 0; r <= 5; r++) {
+          const hr = hardGame5.history[r];
+          for (let s = 0; s < numSegs; s++) {
+            let sumT = 0;
+            for (const f of hr.firms) sumT += f.metricsBySeg.targetSharesV[s] + f.metricsBySeg.targetSharesP[s];
+            shareErr = Math.max(shareErr, Math.abs(sumT - 1));
+          }
+          for (let fi = 0; fi < 4; fi++) {
+            const f = hr.firms[fi];
+            const sV = Math.abs(f.products.V.stockLeft - (f.products.V.openingStock + f.products.V.produced - f.products.V.sold));
+            const sP = Math.abs(f.products.P.stockLeft - (f.products.P.openingStock + f.products.P.produced - f.products.P.sold));
+            stockErr = Math.max(stockErr, sV, sP);
+
+            const op = f.operations;
+            if (op.emergencyLoan > 0) emergTriggered++;
+            const rawCash = r === 0
+              ? op.openingCash + f.pnl.netRevenue - op.cashOut
+              : op.openingCash + f.pnl.netRevenue - op.cashOut + op.borrowing - op.repayment - (op.receivables - op.openingReceivables) + (op.payables - op.openingPayables);
+            const netPosActual = op.cash - op.emergencyLoan;
+            const netPosExpected = rawCash - op.openingEmergencyLoan;
+            cashErr = Math.max(cashErr, Math.abs(netPosActual - netPosExpected));
+            if (op.cash < -0.01 || op.emergencyLoan < -0.01 || (op.cash > 0.01 && op.emergencyLoan > 0.01)) cashErr = Infinity;
+
+            if (r >= 1) sumNP[fi] += f.pnl.netProfit;
+            cumErr = Math.max(cumErr, Math.abs(f.pnl.cumProfit - sumNP[fi]));
+          }
+        }
+        const ok = stockErr < 0.01 && cashErr <= 1 && shareErr < 1e-6 && cumErr <= 1 && emergTriggered > 0;
+        return {
+          ok,
+          expected: "Stock err <0.01; Cash err ≤₹1 (incl. emergency loan); Share sum err <1e-6; CumProfit err ≤₹1",
+          actual: `Stock max err ${stockErr.toFixed(4)}; Cash max err ₹${cashErr.toFixed(2)} (emerg rounds: ${emergTriggered}); Share err ${shareErr.toExponential(1)}; CumProfit err ₹${cumErr.toFixed(2)}`
+        };
+      }));
+
+      // E4: Limits
+      s1.push(safeCheck("E4", "Limits (awareness/avail 0–1, prod ≤ 1.3×cap, OT ≥ 0, discount ≤ 25%)", () => {
+        let violations = 0;
+        const checkHistory = (hArr) => {
+          for (const hr of hArr) {
+            for (const f of hr.firms) {
+              for (const v of f.metricsBySeg.awarenessV) if (v < 0 || v > 1) violations++;
+              for (const v of f.metricsBySeg.awarenessP) if (v < 0 || v > 1) violations++;
+              for (const v of f.metricsBySeg.availability) if (v < 0 || v > 1) violations++;
+              const prodTot = f.products.V.produced + f.products.P.produced;
+              if (prodTot > f.operations.capacity * 1.3 + 1e-4) violations++;
+              if (f.operations.overtimeUnits < -1e-4) violations++;
+              if (f.prices.discountV > 0.25 + 1e-9 || f.prices.discountP > 0.25 + 1e-9) violations++;
+            }
+          }
+        };
+        checkHistory(hardGame5.history);
+
+        const stressGame = G.createGame({ playerName: "Stress", level: "hard", rounds: 3, seed: 50502 });
+        const sDecs = stressGame.firms.map((f, idx) => {
+          const d = G.getDecisionsFromFirm(f);
+          if (idx === 0) { d.discountV = 0.40; d.discountP = 0.90; d.prodV = 50000000; d.prodP = 50000000; }
+          return d;
+        });
+        const sRes = E.stepRound(stressGame, sDecs, stressGame.rngState);
+        checkHistory([sRes.state.history[1]]);
+        return {
+          ok: violations === 0,
+          expected: "0 limit violations across 5-round game + out-of-range stress round",
+          actual: `${violations} violations`
+        };
+      }));
+
+      // E5: Config assertions
+      s1.push(safeCheck("E5", "Config values match spec exactly", () => {
+        const cf = CFG.costsAndFinance, dc = CFG.demandAndChoice, st = CFG.starting, vr = CFG.variation;
+        const checks = [
+          ["plantRunningCost = 3L", cf.plantRunningCost === 300000],
+          ["overheadBase = 1.84 Cr", cf.overheadBase === 18400000],
+          ["overheadPlantOffset = 3L", cf.overheadPlantOffset === 300000],
+          ["overheads(12/11/10)", (cf.overheadBase - 12 * cf.overheadPlantOffset) === 14800000 && (cf.overheadBase - 11 * cf.overheadPlantOffset) === 15100000 && (cf.overheadBase - 10 * cf.overheadPlantOffset) === 15400000],
+          ["awarenessCarryover = 0.4", dc.awarenessCarryover === 0.4],
+          ["awarenessK = 40L", dc.awarenessK === 4000000],
+          ["shareSmoothing = 0.35", dc.shareSmoothingLast === 0.35],
+          ["spillover = 0.5", dc.spilloverRate === 0.5],
+          ["OT limit 30%, prem 10%, fixed 5L", cf.overtimeMaxRatio === 0.30 && cf.overtimeUnitCostMult === 0.10 && cf.overtimeShiftFixedCost === 500000],
+          ["baseUnitCost V=8, P=14", cf.baseUnitCost.V === 8 && cf.baseUnitCost.P === 14],
+          ["qualityCost = 8%", cf.costPerQualityPoint === 0.08],
+          ["betaScale = 0.75", vr.betaMultiplier === 0.75],
+          ["GT 16% split 10:6", st.gtMargin === 0.16 && Math.abs(st.retailerShareOfGt - 10 / 16) < 1e-9 && Math.abs(st.distributorShareOfGt - 6 / 16) < 1e-9],
+          ["MT 15%", st.mtMargin === 0.15],
+          ["creditStd = 12d", st.creditDays === 12 && CFG.distribution.creditStdDays === 12],
+          ["cashInterest = 1.5%", cf.cashInterestRate === 0.015]
+        ];
+        const failedNames = checks.filter((c) => !c[1]).map((c) => c[0]);
+        return {
+          ok: failedNames.length === 0,
+          expected: `All ${checks.length} config assertions pass`,
+          actual: failedNames.length === 0 ? `${checks.length}/${checks.length} matched` : `Mismatch: ${failedNames.join(", ")}`
+        };
+      }));
+
+      // E6: Inherited mistakes, 20 seeds per level
+      s1.push(safeCheck("E6", "Inherited mistakes (20 seeds × 3 levels)", () => {
+        const specs = [
+          { level: "easy", expectedCount: 3, seedStart: 3001 },
+          { level: "medium", expectedCount: 2, seedStart: 3101 },
+          { level: "hard", expectedCount: 2, seedStart: 3201 }
+        ];
+        let countBad = 0, easyMediaBad = 0, impactBad = 0;
+        const mediaSplitsSeen = new Set();
+
+        for (const sp of specs) {
+          for (let i = 0; i < 20; i++) {
+            const g = G.createGame({ playerName: "MistakeTest", level: sp.level, rounds: CFG.levels[sp.level].defaultRounds, seed: sp.seedStart + i });
+            if (g.inheritedMistakes.length !== sp.expectedCount) countBad++;
+            const pWith = G.evaluateTwoQuarterProfit(g, g.preRound0Firms, g.mistakeTestSeed);
+            for (const m of g.inheritedMistakes) {
+              if (sp.level === "easy" && m.key === "mediaSplit") easyMediaBad++;
+              if (m.key === "mediaSplit") {
+                mediaSplitsSeen.add(`${m.badSplit.tv.toFixed(2)}/${m.badSplit.print.toFixed(2)}/${m.badSplit.digital.toFixed(2)}`);
+              }
+              const reverted = G.revertMistakeOnFirm0(g.preRound0Firms, m);
+              const pWithout = G.evaluateTwoQuarterProfit(g, reverted, g.mistakeTestSeed);
+              if (pWithout - pWith < Math.abs(pWithout) * CFG.mistakes.minProfitDropPct - 1e-6) impactBad++;
+            }
+          }
+        }
+        const ok = countBad === 0 && easyMediaBad === 0 && impactBad === 0 && mediaSplitsSeen.size >= 2;
+        return {
+          ok,
+          expected: "Easy=3 (no media), Med/Hard=2; all hurt ≥2% over R0–R1; media mistake varies across seeds",
+          actual: `Count errs: ${countBad}; Easy media errs: ${easyMediaBad}; Impact <2% errs: ${impactBad}; Distinct media splits: ${mediaSplitsSeen.size}`
+        };
+      }));
+
+      // E7: Plants (hard)
+      s1.push(safeCheck("E7", "Plants (hard): −₹2 Cr R1 cash, no R2 cap, +8 L cap / +₹3 L run / +₹5 L dep in R3", () => {
+        const base = G.createGame({ playerName: "PlantTest", level: "hard", rounds: 5, seed: 70701 });
+        function runBranch(orderInR1) {
+          let g = structuredClone(base);
+          for (let r = 1; r <= 3; r++) {
+            const decs = g.firms.map((f, idx) => {
+              const d = G.getDecisionsFromFirm(f);
+              d.prodV = 3500000;
+              d.prodP = 2000000;
+              if (idx === 0 && r === 1) d.newPlants = orderInR1;
+              return d;
+            });
+            const step = E.stepRound(g, decs, g.rngState);
+            g = step.state; g.rngState = step.rngState;
+          }
+          return g;
+        }
+        const br0 = runBranch(0), br1 = runBranch(1);
+        const r1CashDiff = br1.history[1].firms[0].operations.cash - br0.history[1].firms[0].operations.cash;
+        const r2CapDiff = br1.history[2].firms[0].operations.capacity - br0.history[2].firms[0].operations.capacity;
+        const r2RunDiff = br1.history[2].firms[0].pnl.plantsRunning - br0.history[2].firms[0].pnl.plantsRunning;
+        const r2DepDiff = br1.history[2].firms[0].pnl.plantsDepreciation - br0.history[2].firms[0].pnl.plantsDepreciation;
+        const r3CapDiff = br1.history[3].firms[0].operations.capacity - br0.history[3].firms[0].operations.capacity;
+        const r3RunDiff = br1.history[3].firms[0].pnl.plantsRunning - br0.history[3].firms[0].pnl.plantsRunning;
+        const r3DepDiff = br1.history[3].firms[0].pnl.plantsDepreciation - br0.history[3].firms[0].pnl.plantsDepreciation;
+
+        const ok = Math.abs(r1CashDiff + 20000000) <= 1 &&
+          r2CapDiff === 0 && r2RunDiff === 0 && r2DepDiff === 0 &&
+          r3CapDiff === 800000 && r3RunDiff === 300000 && r3DepDiff === 500000;
+        return {
+          ok,
+          expected: "R1 cash −₹2.00 Cr; R2 cap/run/dep +0; R3 cap +8.0 L, run +₹3.0 L, dep +₹5.0 L",
+          actual: `R1 cash ${(r1CashDiff / 1e7).toFixed(2)} Cr; R2 cap +${(r2CapDiff / 1e5).toFixed(1)} L; R3 cap +${(r3CapDiff / 1e5).toFixed(1)} L, run +₹${(r3RunDiff / 1e5).toFixed(1)} L, dep +₹${(r3DepDiff / 1e5).toFixed(1)} L`
+        };
+      }));
+
+      // E8: Starting plants on hard (30 seeds) + easy/medium always 12
+      s1.push(safeCheck("E8", "Starting plants (30 seeds): hard hits 10/11/12 (identical across firms); easy/med always 12", () => {
+        const hardSeen = new Set();
+        let mismatchFirms = 0, easyMedBad = 0;
+        for (let i = 0; i < 30; i++) {
+          const gh = G.createGame({ playerName: "P", level: "hard", rounds: 5, seed: 8001 + i });
+          const p0 = gh.firms[0].initialPlants;
+          hardSeen.add(p0);
+          if (gh.firms.some((f) => f.initialPlants !== p0)) mismatchFirms++;
+
+          const ge = G.createGame({ playerName: "P", level: "easy", rounds: 3, seed: 8101 + i });
+          if (ge.firms.some((f) => f.initialPlants !== 12)) easyMedBad++;
+          const gm = G.createGame({ playerName: "P", level: "medium", rounds: 4, seed: 8201 + i });
+          if (gm.firms.some((f) => f.initialPlants !== 12)) easyMedBad++;
+        }
+        const ok = hardSeen.has(10) && hardSeen.has(11) && hardSeen.has(12) && hardSeen.size === 3 && mismatchFirms === 0 && easyMedBad === 0;
+        return {
+          ok,
+          expected: "Hard sees {10, 11, 12}, 0 firm mismatches; Easy/Med always 12",
+          actual: `Hard seen: {${Array.from(hardSeen).sort((a, b) => a - b).join(", ")}}; Firm mismatches: ${mismatchFirms}; Easy/Med non-12: ${easyMedBad}`
+        };
+      }));
+
+      // E9: Shocks, 50 seeds per level
+      s1.push(safeCheck("E9", "Shocks (50 seeds × 3 levels): timing, pairs, QC hard-only, counts, distinct rounds", () => {
+        let errs = 0, qcOnHard = 0;
+        const countsByLevel = { easy: new Set(), medium: new Set(), hard: new Set() };
+        const pairs = [[1, 2], [3, 4], [5, 6]];
+
+        for (const lvl of ["easy", "medium", "hard"]) {
+          const baseSeed = lvl === "easy" ? 9001 : (lvl === "medium" ? 9101 : 9201);
+          for (let i = 0; i < 50; i++) {
+            const g = G.createGame({ playerName: "S", level: lvl, rounds: CFG.levels[lvl].defaultRounds, seed: baseSeed + i });
+            const sh = g.shocks;
+            countsByLevel[lvl].add(sh.length);
+            if (lvl === "easy" && sh.length !== 0) errs++;
+            if (lvl === "medium" && sh.length !== 1) errs++;
+            if (lvl === "hard" && sh.length !== 2 && sh.length !== 3) errs++;
+
+            const roundsSet = new Set();
+            const idsSet = new Set();
+            for (const s of sh) {
+              if (s.startRound === 1) errs++;
+              if (roundsSet.has(s.startRound)) errs++;
+              roundsSet.add(s.startRound);
+              idsSet.add(s.id);
+              if (s.key === "qc_boom") {
+                if (lvl !== "hard") errs++;
+                else qcOnHard++;
+              }
+            }
+            for (const [a, b] of pairs) if (idsSet.has(a) && idsSet.has(b)) errs++;
+          }
+        }
+        const ok = errs === 0;
+        return {
+          ok,
+          expected: "0 rule violations (Easy:0, Med:1, Hard:2–3; no R1; no opposite pairs; QC hard-only; unique rounds)",
+          actual: `Violations: ${errs} | Counts E:{${[...countsByLevel.easy]}} M:{${[...countsByLevel.medium]}} H:{${[...countsByLevel.hard].sort()}} | QC on hard: ${qcOnHard}`
+        };
+      }));
+
+      addStage("Stage 1 — Engine & Setup (F1–F14, E1–E9)", s1);
+
+      // ================================================================
+      // STAGES 2–5: NOT BUILT YET (GREY)
+      // ================================================================
+      // ================================================================
+      // STAGE 2: COMPUTER RIVALS CHECKS (R1–R7)
+      // ================================================================
+      const s2 = [];
+      const R_AI = window.RivalAI;
+
+      // Shared 60-game auto-play batch (20 games per level, fixed seeds; player keeps starting decisions)
+      const r2Batch = {
+        r1Viol: 0, r1Sample: "",
+        r2Viol: 0, r2Sample: "",
+        r4Viol: 0,
+        r6Viol: 0, r6Orders: 0,
+        rivalProfits: [],
+        gamesGe2Pos: 0,
+        totalGames: 0
+      };
+
+      const levelSeeds = [
+        { level: "easy", baseSeed: 20001 },
+        { level: "medium", baseSeed: 21001 },
+        { level: "hard", baseSeed: 22001 }
+      ];
+
+      for (const ls of levelSeeds) {
+        const totalRounds = CFG.levels[ls.level].defaultRounds;
+        for (let i = 0; i < 20; i++) {
+          r2Batch.totalGames++;
+          let g = G.createGame({ playerName: "AutoP", level: ls.level, rounds: totalRounds, seed: ls.baseSeed + i });
+          const startPlayerDec = G.getDecisionsFromFirm(g.firms[0]);
+
+          for (let r = 1; r <= totalRounds; r++) {
+            // Compute expected plant orders on hard before running the round (R6)
+            const expectedPlants = {};
+            if (ls.level === "hard") {
+              for (let f = 1; f <= 3; f++) {
+                const fm = g.firms[f];
+                if (r <= totalRounds - 2 && fm.cash > CFG.rivals.hardPlantMinCash) {
+                  let planned = fm.initialPlants;
+                  for (const ord of fm.plantOrders) planned += ord.count;
+                  const nextCap = E.calcCapacity(planned);
+                  const lastTotDem = fm.lastDemandV + fm.lastDemandP;
+                  const nOrd = Math.ceil((lastTotDem * CFG.rivals.hardPlantDemandMult - nextCap) / E.calcCapacity(1));
+                  expectedPlants[f] = E.clip(nOrd, 0, 3);
+                } else {
+                  expectedPlants[f] = 0;
+                }
+              }
+            }
+
+            g = G.playRound(g, structuredClone(startPlayerDec));
+
+            // Check R4: at most 1 rival hint per rival per round
+            const nextNews = (g.rivalNews && g.rivalNews[r + 1]) ? g.rivalNews[r + 1] : [];
+            for (let f = 1; f <= 3; f++) {
+              const bName = g.firms[f].name;
+              const cnt = nextNews.filter((line) => line.includes(bName)).length;
+              if (cnt > 1) r2Batch.r4Viol++;
+            }
+
+            const hr = g.history[r];
+            const hPrev = g.history[r - 1];
+            const pwSet = new Set(hr.priceWarFirms || []);
+
+            // Check R6 on hard
+            if (ls.level === "hard") {
+              for (let f = 1; f <= 3; f++) {
+                const ordered = hr.firms[f].decisions.newPlants;
+                if (ordered > 0) r2Batch.r6Orders++;
+                if (ordered !== expectedPlants[f]) r2Batch.r6Viol++;
+                if (r > totalRounds - 2 && ordered > 0) r2Batch.r6Viol++;
+              }
+            }
+
+            // Check R1 & R2 (excluding price-war rounds for the affected rival)
+            for (let f = 1; f <= 3; f++) {
+              if (pwSet.has(f)) continue;
+              const pairs = [["listV", "V"], ["listP", "P"]];
+              for (const [pk, uck] of pairs) {
+                const pNow = hr.firms[f].prices[pk];
+                const pOld = hPrev.firms[f].prices[pk];
+                const chg = Math.abs(pNow - pOld) / pOld;
+                if (chg > 0.150001) {
+                  r2Batch.r1Viol++;
+                  if (!r2Batch.r1Sample) r2Batch.r1Sample = `${ls.level} seed ${g.seed} R${r} Bot${f} ${pk} ${(chg * 100).toFixed(1)}%`;
+                }
+                const floorMin = (hr.firms[f].products[uck].unitCost / (0.84 * 0.70)) * 0.97;
+                if (pNow < floorMin - 1e-6) {
+                  r2Batch.r2Viol++;
+                  if (!r2Batch.r2Sample) r2Batch.r2Sample = `${ls.level} seed ${g.seed} R${r} Bot${f} ${pk} ₹${pNow.toFixed(2)} < ₹${floorMin.toFixed(2)}`;
+                }
+              }
+            }
+          }
+
+          let posCount = 0;
+          for (let f = 1; f <= 3; f++) {
+            const cp = g.firms[f].cumProfit;
+            r2Batch.rivalProfits.push(cp);
+            if (cp > 0) posCount++;
+          }
+          if (posCount >= 2) r2Batch.gamesGe2Pos++;
+        }
+      }
+
+      // R1
+      s2.push(safeCheck("R1", "Rival list price change ≤ 15% per round (20 games/level, excl. price-war)", () => ({
+        ok: r2Batch.r1Viol === 0,
+        expected: "0 violations across 60 games (20 easy, 20 medium, 20 hard)",
+        actual: r2Batch.r1Viol === 0 ? "0 violations" : `${r2Batch.r1Viol} violations (e.g. ${r2Batch.r1Sample})`
+      })));
+
+      // R2
+      s2.push(safeCheck("R2", "Rival list price ≥ unitCost ÷ (0.84 × 0.70) × 0.97 (excl. price-war)", () => ({
+        ok: r2Batch.r2Viol === 0,
+        expected: "0 floor violations across 60 games",
+        actual: r2Batch.r2Viol === 0 ? "0 violations" : `${r2Batch.r2Viol} violations (e.g. ${r2Batch.r2Sample})`
+      })));
+
+      // R3
+      s2.push(safeCheck("R3", "Rival profitability (avg > 0; ≥90% games have ≥2 profitable rivals)", () => {
+        const avgCr = (r2Batch.rivalProfits.reduce((a, b) => a + b, 0) / r2Batch.rivalProfits.length) / 1e7;
+        const pctGames = (r2Batch.gamesGe2Pos / r2Batch.totalGames) * 100;
+        return {
+          ok: avgCr > 0 && pctGames >= 90,
+          expected: "Avg rival profit > ₹0; ≥90% of games with ≥2 profitable rivals",
+          actual: `Avg ₹${avgCr.toFixed(2)} Cr; ${r2Batch.gamesGe2Pos}/${r2Batch.totalGames} games (${pctGames.toFixed(1)}%) with ≥2 profitable`
+        };
+      }));
+
+      // R4
+      s2.push(safeCheck("R4", "News: at most one rival hint per rival per round", () => ({
+        ok: r2Batch.r4Viol === 0,
+        expected: "0 rounds where any rival emits >1 hint",
+        actual: `${r2Batch.r4Viol} violations`
+      })));
+
+      // R5
+      s2.push(safeCheck("R5", "Determinism: same seed played twice gives identical rival decisions", () => {
+        function runRivalsOnce() {
+          let g = G.createGame({ playerName: "DetRival", level: "hard", rounds: 5, seed: 25001 });
+          const startD = G.getDecisionsFromFirm(g.firms[0]);
+          const rivalLog = [];
+          for (let r = 1; r <= 5; r++) {
+            g = G.playRound(g, structuredClone(startD));
+            rivalLog.push([1, 2, 3].map((f) => g.history[r].firms[f].decisions));
+          }
+          return JSON.stringify(rivalLog);
+        }
+        const a = runRivalsOnce(), b = runRivalsOnce();
+        return {
+          ok: a === b,
+          expected: "100% identical rival decisions across both runs",
+          actual: a === b ? `Identical (${a.length.toLocaleString()} bytes)` : "Mismatch detected"
+        };
+      }));
+
+      // R6
+      s2.push(safeCheck("R6", "Plants (hard): rivals order only up to round (N−2) matching spec formula", () => ({
+        ok: r2Batch.r6Viol === 0 && r2Batch.r6Orders > 0,
+        expected: "0 timing/formula violations; orders occur when capacity falls short",
+        actual: `Violations: ${r2Batch.r6Viol} (total rival plant orders checked: ${r2Batch.r6Orders})`
+      })));
+
+      // R7: Shortcuts lose (50 games each on medium)
+      s2.push(safeCheck("R7", "Shortcuts lose (50 games each, medium): do-nothing <15%; undercut/zero-ad/over-dist <5%", () => {
+        const wins = { doNothing: 0, undercut: 0, zeroAd: 0, overDist: 0 };
+        const nGames = 50;
+
+        for (let i = 0; i < nGames; i++) {
+          const base = G.createGame({ playerName: "ShortTest", level: "medium", rounds: 4, seed: 31001 + i });
+          const normalSp = Math.round(CFG.starting.salespeoplePerSegment * base.market.segments.length * base.market.startFactorM);
+          const startD0 = G.getDecisionsFromFirm(base.firms[0]);
+
+          for (const mode of ["doNothing", "undercut", "zeroAd", "overDist"]) {
+            let g = structuredClone(base);
+            for (let r = 1; r <= 4; r++) {
+              const fm0 = g.firms[0];
+              const hr = g.history[r - 1];
+              const p0 = structuredClone(startD0);
+
+              if (mode === "undercut") {
+                const minV = Math.min(hr.firms[1].prices.listV, hr.firms[2].prices.listV, hr.firms[3].prices.listV);
+                const minP = Math.min(hr.firms[1].prices.listP, hr.firms[2].prices.listP, hr.firms[3].prices.listP);
+                p0.priceV = E.clip(minV * 0.90, CFG.decisionRanges.priceV.min, CFG.decisionRanges.priceV.max);
+                p0.priceP = E.clip(minP * 0.90, CFG.decisionRanges.priceP.min, CFG.decisionRanges.priceP.max);
+                p0.prodV = Math.max(0, fm0.lastDemandV - fm0.stockUnitsV);
+                p0.prodP = Math.max(0, fm0.lastDemandP - fm0.stockUnitsP);
+              } else if (mode === "zeroAd") {
+                p0.adBudgetV = 0;
+                p0.adBudgetP = 0;
+                p0.prodV = Math.max(0, fm0.lastDemandV - fm0.stockUnitsV);
+                p0.prodP = Math.max(0, fm0.lastDemandP - fm0.stockUnitsP);
+              } else if (mode === "overDist") {
+                p0.salespeopleTotal = Math.round(E.clip(normalSp * 1.5, 0, CFG.decisionRanges.salespeopleTotal.max));
+                p0.gtMargin = 0.20;
+                p0.prodV = Math.max(0, fm0.lastDemandV - fm0.stockUnitsV);
+                p0.prodP = Math.max(0, fm0.lastDemandP - fm0.stockUnitsP);
+              }
+
+              g = G.playRound(g, p0);
+            }
+            const maxProfit = Math.max(g.firms[0].cumProfit, g.firms[1].cumProfit, g.firms[2].cumProfit, g.firms[3].cumProfit);
+            if (g.firms[0].cumProfit >= maxProfit - 1e-6) wins[mode]++;
+          }
+        }
+
+        const pDo = (wins.doNothing / nGames) * 100;
+        const pUn = (wins.undercut / nGames) * 100;
+        const pZa = (wins.zeroAd / nGames) * 100;
+        const pOd = (wins.overDist / nGames) * 100;
+        const ok = pDo < 15 && pUn < 5 && pZa < 5 && pOd < 5;
+        return {
+          ok,
+          expected: "Do-nothing <15%; Undercut <5%; Zero-ad <5%; 1.5× SP + 20% GT <5%",
+          actual: `Do-nothing ${pDo.toFixed(0)}% (${wins.doNothing}/50); Undercut ${pUn.toFixed(0)}% (${wins.undercut}/50); Zero-ad ${pZa.toFixed(0)}% (${wins.zeroAd}/50); Over-dist ${pOd.toFixed(0)}% (${wins.overDist}/50)`
+        };
+      }));
+
+      addStage("Stage 2 — Computer Rivals (R1–R7)", s2);
+
+      // ================================================================
+      // STAGE 3: SCREENS & UI CHECKS (U1–U5)
+      // ================================================================
+      const s3 = [];
+      const UI = window.GameUI;
+      const uiBox = document.getElementById("ui-test-sandbox");
+      const savedBeforeTests = localStorage.getItem("company_game_pilot_state_v1");
+
+      // U1: Demo game plays a full game on each level via exact screen functions
+      s3.push(safeCheck("U1", "Demo game plays full game on each level via UI functions", () => {
+        const easyRes = UI.runDemoGame("easy", 40001, uiBox);
+        const medRes = UI.runDemoGame("medium", 40002, uiBox);
+        const hardRes = UI.runDemoGame("hard", 40003, uiBox);
+        const ok = easyRes.ok && medRes.ok && hardRes.ok;
+        return {
+          ok,
+          expected: "Easy (3Q), Medium (4Q), Hard (5Q) finish cleanly with 4-firm leaderboard shown",
+          actual: `Easy: ${easyRes.roundsPlayed}Q/LB=${easyRes.leaderboardRows}; Med: ${medRes.roundsPlayed}Q/LB=${medRes.leaderboardRows}; Hard: ${hardRes.roundsPlayed}Q/LB=${hardRes.leaderboardRows}`
+        };
+      }));
+
+      // U2: Input rules (blocks vs warnings)
+      s3.push(safeCheck("U2", "Input rules: block media≠100 & out-of-range; warn on OT, low prod, >5% rise, neg cash", () => {
+        const gHard = G.createGame({ playerName: "ValTest", level: "hard", rounds: 5, seed: 41001 });
+        const fm = gHard.firms[0];
+        const baseDec = G.getDecisionsFromFirm(fm);
+        baseDec.prodV = Math.max(0, fm.lastDemandV - fm.stockUnitsV);
+        baseDec.prodP = Math.max(0, fm.lastDemandP - fm.stockUnitsP);
+
+        // 1. Media split != 100 must BLOCK
+        const badMedia = structuredClone(baseDec);
+        badMedia.mediaSplitV = { tv: 0.50, print: 0.20, digital: 0.25 }; // 95%
+        const cBadMedia = UI.validateDecisions(gHard, badMedia);
+        const mediaBlocked = cBadMedia.errors.length > 0;
+
+        // 2. Out-of-range values must BLOCK
+        const badRangeCases = [
+          ["priceV=5", (d) => { d.priceV = 5; }],
+          ["priceP=95", (d) => { d.priceP = 95; }],
+          ["discountV=30%", (d) => { d.discountV = 0.30; }],
+          ["adBudgetV=600L", (d) => { d.adBudgetV = 60000000; }],
+          ["qualityV=11", (d) => { d.qualityV = 11; }],
+          ["salespeople=350", (d) => { d.salespeopleTotal = 350; }],
+          ["gtMargin=5%", (d) => { d.gtMargin = 0.05; }],
+          ["creditDays=90", (d) => { d.creditDays = 90; }],
+          ["newPlants=5", (d) => { d.newPlants = 5; }]
+        ];
+        const failedBlocks = [];
+        for (const [lbl, mut] of badRangeCases) {
+          const d = structuredClone(baseDec);
+          mut(d);
+          if (UI.validateDecisions(gHard, d).errors.length === 0) failedBlocks.push(lbl);
+        }
+
+        // 3. Overtime warning (not blocked)
+        const dOT = structuredClone(baseDec);
+        dOT.prodV = 7000000; dOT.prodP = 4000000; // 110L > 96L cap
+        const cOT = UI.validateDecisions(gHard, dOT);
+        const otWarn = cOT.errors.length === 0 && cOT.warnings.some((w) => w.type === "overtime");
+
+        // 4. Under-production warning (not blocked)
+        const dLow = structuredClone(baseDec);
+        dLow.prodV = 1000000;
+        const cLow = UI.validateDecisions(gHard, dLow);
+        const lowWarn = cLow.errors.length === 0 && cLow.warnings.some((w) => w.type === "underproduction");
+
+        // 5. Price rise > 5% warning (not blocked)
+        const dJump = structuredClone(baseDec);
+        dJump.priceV = Math.min(40, fm.lastPricePaidV * 1.10);
+        const cJump = UI.validateDecisions(gHard, dJump);
+        const jumpWarn = cJump.errors.length === 0 && cJump.warnings.some((w) => w.type === "price_jump");
+
+        // 6. Projected negative cash warning (not blocked)
+        const dCash = structuredClone(baseDec);
+        dCash.newPlants = 3;
+        dCash.adBudgetV = 50000000;
+        dCash.adBudgetP = 50000000;
+        dCash.salespeopleTotal = 300;
+        dCash.creditDays = 60;
+        const cCash = UI.validateDecisions(gHard, dCash);
+        const cashWarn = cCash.errors.length === 0 && cCash.warnings.some((w) => w.type === "negative_cash");
+
+        const ok = mediaBlocked && failedBlocks.length === 0 && otWarn && lowWarn && jumpWarn && cashWarn;
+        return {
+          ok,
+          expected: "Media≠100 & all 9 range violations blocked; 4 warnings fire without blocking",
+          actual: `MediaBlock=${mediaBlocked}, RangeBlocks=${9 - failedBlocks.length}/9, Warns: OT=${otWarn}, LowProd=${lowWarn}, PriceRise=${jumpWarn}, NegCash=${cashWarn}`
+        };
+      }));
+
+      // U3: Each level's form shows exact decisions (12 / 16 / 19), pre-filled with last round's values
+      s3.push(safeCheck("U3", "Form shows exact decisions per level (12 / 16 / 19), pre-filled with last round's values", () => {
+        const expectedIds = {
+          easy: [1, 2, 3, 4, 5, 6, 9, 10, 13, 14, 15, 16],
+          medium: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          hard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        };
+        const counts = {};
+        let idMismatch = 0, prefillMismatch = 0;
+
+        UI.init(uiBox);
+        for (const lvl of ["easy", "medium", "hard"]) {
+          const st = UI.startNewGame({ playerName: "FormTest", level: lvl, rounds: CFG.levels[lvl].defaultRounds, seed: 42001 });
+          const ids = Array.from(uiBox.querySelectorAll("#decision-fields-mount [data-decision-id]"))
+            .map((el) => Number(el.getAttribute("data-decision-id")))
+            .sort((a, b) => a - b);
+          counts[lvl] = ids.length;
+          if (JSON.stringify(ids) !== JSON.stringify(expectedIds[lvl])) idMismatch++;
+
+          // Verify pre-filled form values match last round's firm state
+          const read = UI.readDecisionForm(st);
+          const fm = st.firms[0];
+          if (Math.abs(read.priceV - fm.lastListPriceV) > 0.02) prefillMismatch++;
+          if (Math.abs(read.priceP - fm.lastListPriceP) > 0.02) prefillMismatch++;
+          if (Math.abs(read.adBudgetV - fm.lastAdBudgetV) > 20000) prefillMismatch++;
+          if (read.salespeopleTotal !== fm.salespeopleTotal) prefillMismatch++;
+          if (Math.abs(read.gtMargin - fm.gtMargin) > 0.002) prefillMismatch++;
+          if (lvl !== "easy" && (read.qualityV !== fm.lastQualityV || read.qualityP !== fm.lastQualityP)) prefillMismatch++;
+          if (lvl === "hard" && read.creditDays !== fm.creditDays) prefillMismatch++;
+        }
+
+        const ok = counts.easy === 12 && counts.medium === 16 && counts.hard === 19 && idMismatch === 0 && prefillMismatch === 0;
+        return {
+          ok,
+          expected: "Easy=12, Medium=16, Hard=19 exact IDs; all pre-filled from last round",
+          actual: `Counts E=${counts.easy}, M=${counts.medium}, H=${counts.hard}; ID mismatches=${idMismatch}; Prefill mismatches=${prefillMismatch}`
+        };
+      }));
+
+      // U4: Save and resume mid-game via localStorage
+      s3.push(safeCheck("U4", "Save and resume: mid-game reload from localStorage is identical", () => {
+        let g = G.createGame({ playerName: "ResumeTest", level: "medium", rounds: 4, seed: 43001 });
+        for (let r = 1; r <= 2; r++) {
+          const d = G.getDecisionsFromFirm(g.firms[0]);
+          d.priceV = Math.min(40, d.priceV + 1);
+          g = G.playRound(g, d);
+        }
+        G.saveState(g);
+        const reloaded = G.loadState();
+        const identical = JSON.stringify(g) === JSON.stringify(reloaded);
+        const correctRound = reloaded && reloaded.round === 3;
+        return {
+          ok: identical && correctRound,
+          expected: "Saved Round 3 state and localStorage reloaded state byte-identical",
+          actual: identical && correctRound ? `Identical at Q${reloaded.round} (${JSON.stringify(reloaded).length.toLocaleString()} bytes)` : "State mismatch on reload"
+        };
+      }));
+
+      // U5: P&L and results screen show all required elements
+      s3.push(safeCheck("U5", "P&L displays discounts line, list/paid prices, per-product table, spillover & buyers lost to price rises", () => {
+        UI.init(uiBox);
+        const st = UI.startNewGame({ playerName: "PnlTest", level: "medium", rounds: 4, seed: 44001 });
+        // Apply a discount on V and a >5% price rise on P so both lines have non-zero values
+        const pVEl = uiBox.querySelector("#dec-priceV");
+        const dVEl = uiBox.querySelector("#dec-discountV");
+        const pPEl = uiBox.querySelector("#dec-priceP");
+        if (dVEl) dVEl.value = "10";
+        if (pPEl) pPEl.value = String(Math.min(80, Number((st.firms[0].lastPricePaidP * 1.12).toFixed(1))));
+        const sub = UI.submitCurrentRound(true);
+
+        const resMount = uiBox.querySelector("#results-pnl-mount");
+        const htmlText = resMount ? resMount.textContent : "";
+        const hasDiscountLine = !!resMount.querySelector('[data-pnl-line="discounts"]') && htmlText.includes("Discounts");
+        const hasPrices = !!resMount.querySelector('[data-section="prices"]') && htmlText.includes("List Price") && htmlText.includes("Price Paid");
+        const hasByProd = !!resMount.querySelector('[data-section="by-product"]') && htmlText.includes("Demand") && htmlText.includes("Sold") && htmlText.includes("Short") && htmlText.includes("Stock Left");
+        const hasSpillover = !!resMount.querySelector('[data-section="spillover"]') && htmlText.includes("Extra sales from rivals' shortages");
+        const hasBuyersLost = !!resMount.querySelector('[data-section="buyers-lost"]') && htmlText.includes("Buyers lost to price rises");
+
+        const stAfter = UI.getActiveState();
+        const discRecorded = stAfter.history[1].firms[0].pnl.discountCost > 0;
+        const lostRecorded = stAfter.history[1].firms[0].products.P.buyersLostPriceRise > 0;
+
+        const ok = sub.submitted && hasDiscountLine && hasPrices && hasByProd && hasSpillover && hasBuyersLost && discRecorded && lostRecorded;
+        return {
+          ok,
+          expected: "Separate Discounts line, List/Paid prices, Per-product table, Spillover & Buyers-lost sections rendered",
+          actual: `Discounts=${hasDiscountLine} (non-zero:${discRecorded}), Prices=${hasPrices}, ByProd=${hasByProd}, Spillover=${hasSpillover}, BuyersLost=${hasBuyersLost} (non-zero:${lostRecorded})`
+        };
+      }));
+
+      // Restore user's localStorage state cleanly after UI tests
+      if (savedBeforeTests !== null) {
+        localStorage.setItem("company_game_pilot_state_v1", savedBeforeTests);
+      } else {
+        G.clearState();
+      }
+
+      addStage("Stage 3 — Screens & UI (U1–U5)", s3);
+
+      // ================================================================
+      // STAGE 4: REPORTS & COACH CHECKS (C1–C8)
+      // ================================================================
+      const s4 = [];
+      const REP = window.Reports;
+      const CH = window.Coach;
+
+      // Helper: play a full Hard game with varied decisions for C1, C2, C5, C6, C8
+      let hardStage4 = G.createGame({ playerName: "CoachTest", level: "hard", rounds: 5, seed: 51001 });
+      for (let r = 1; r <= 5; r++) {
+        const d = G.getDecisionsFromFirm(hardStage4.firms[0]);
+        if (r === 1) {
+          d.priceV = Math.min(40, d.priceV + 1);
+          d.adBudgetV = Math.min(50000000, d.adBudgetV + 1000000);
+          d.salespeopleTotal = Math.min(300, d.salespeopleTotal + 5);
+          d.reportsBought = { market: true, survey: true, competitor: false };
+        } else if (r === 2) {
+          d.discountV = 0.05;
+          d.gtMargin = 0.17;
+          d.creditDays = 18;
+          d.qualityV = 6;
+        } else if (r === 3) {
+          d.mediaSplitV = { tv: 0.40, print: 0.15, digital: 0.45 };
+          d.newPlants = 1;
+        }
+        d.prodV = Math.max(0, hardStage4.firms[0].lastDemandV - hardStage4.firms[0].stockUnitsV);
+        d.prodP = Math.max(0, hardStage4.firms[0].lastDemandP - hardStage4.firms[0].stockUnitsP);
+        hardStage4 = G.playRound(hardStage4, d);
+      }
+
+      // C1: Replay test — every round and every decision group unchanged gives diff === 0
+      s4.push(safeCheck("C1", "Replay test: unchanged decision group gives profit difference = 0", () => {
+        let maxAbsDiff = 0;
+        let checksRun = 0;
+        for (let r = 1; r <= hardStage4.totalRounds; r++) {
+          for (const grp of CH.DECISION_GROUPS) {
+            const diff = CH.replayNoChangeDiff(hardStage4, r, grp.key);
+            maxAbsDiff = Math.max(maxAbsDiff, Math.abs(diff));
+            checksRun++;
+          }
+        }
+        return {
+          ok: maxAbsDiff === 0,
+          expected: "Exact ₹0 difference across all 5 rounds × 9 decision groups (45 replays)",
+          actual: `Max abs diff ₹${maxAbsDiff.toFixed(6)} across ${checksRun} replays`
+        };
+      }));
+
+      // C2: Paid reports — noisy values within ±10%, percentages ≤ 100%, market shares exact
+      s4.push(safeCheck("C2", "Paid reports: noisy values within ±10%, percentages ≤100%, shares exact", () => {
+        let noiseViol = 0, pctCapViol = 0, shareViol = 0, checkedVals = 0;
+        const checkNoisy = (val, trueVal, isPct) => {
+          checkedVals++;
+          if (isPct && (val < 0 || val > 1.0 + 1e-9)) pctCapViol++;
+          if (trueVal > 0) {
+            const rel = Math.abs(val - trueVal) / trueVal;
+            if (rel > 0.100001) noiseViol++;
+          }
+        };
+
+        for (const rIdx of [0, 2, 4]) {
+          const mRep = REP.buildMarketReport(hardStage4, rIdx);
+          for (const seg of mRep.segments) {
+            for (const f of seg.firms) {
+              checkNoisy(f.awarenessV, f._true.awarenessV, true);
+              checkNoisy(f.awarenessP, f._true.awarenessP, true);
+              checkNoisy(f.availability, f._true.availability, true);
+              checkNoisy(f.considerationV, f._true.considerationV, true);
+              checkNoisy(f.considerationP, f._true.considerationP, true);
+              if (Math.abs(f.shareV - f._true.shareV) > 1e-12) shareViol++;
+              if (Math.abs(f.shareP - f._true.shareP) > 1e-12) shareViol++;
+              if (Math.abs(f.totalShare - f._true.totalShare) > 1e-12) shareViol++;
+            }
+          }
+
+          const sRep = REP.buildConsumerSurvey(hardStage4, rIdx);
+          for (const seg of sRep.segments) {
+            checkNoisy(seg.accPriceV, seg._true.accPriceV, false);
+            checkNoisy(seg.accPriceP, seg._true.accPriceP, false);
+            checkNoisy(seg.qualityWanted, seg._true.qualityWanted, false);
+            checkNoisy(seg.mediaReachNoisy.tv, seg._true.mediaReach.tv, true);
+            checkNoisy(seg.mediaReachNoisy.print, seg._true.mediaReach.print, true);
+            checkNoisy(seg.mediaReachNoisy.digital, seg._true.mediaReach.digital, true);
+          }
+
+          const cRep = REP.buildCompetitorEstimates(hardStage4, rIdx);
+          for (const rv of cRep.rivals) {
+            checkNoisy(rv.adBudget, rv._true.adBudget, false);
+            checkNoisy(rv.tvPct, rv._true.tvPct, true);
+            checkNoisy(rv.digitalPct, rv._true.digitalPct, true);
+            checkNoisy(rv.salespeople, rv._true.salespeople, false);
+            checkNoisy(rv.gtMargin, rv._true.gtMargin, true);
+            checkNoisy(rv.creditDays, rv._true.creditDays, false);
+          }
+        }
+
+        const ok = noiseViol === 0 && pctCapViol === 0 && shareViol === 0;
+        return {
+          ok,
+          expected: "0 noise (>±10%), 0 cap (>100%), 0 exact-share violations",
+          actual: `Checked ${checkedVals} values: Noise viol=${noiseViol}, Cap viol=${pctCapViol}, Share viol=${shareViol}`
+        };
+      }));
+
+      // C3: Bought report fee included in round's marketing cost (4 vs 6 segment fees)
+      s4.push(safeCheck("C3", "Bought report fee included in round's marketing cost (4 vs 6 segment fees)", () => {
+        function testFeeDelta(level, seed) {
+          const base = G.createGame({ playerName: "FeeTest", level, rounds: 3, seed });
+          const d0 = G.getDecisionsFromFirm(base.firms[0]);
+          d0.reportsBought = { market: false, survey: false, competitor: false };
+          const dAll = structuredClone(d0);
+          dAll.reportsBought = { market: true, survey: true, competitor: true };
+
+          const gNone = G.playRound(structuredClone(base), d0);
+          const gAll = G.playRound(structuredClone(base), dAll);
+          return gAll.history[1].firms[0].pnl.marketing - gNone.history[1].firms[0].pnl.marketing;
+        }
+        const deltaEasy = testFeeDelta("easy", 52001);     // 3L + 2L + 3L = 8L
+        const deltaMed = testFeeDelta("medium", 52002);    // 4L + 3L + 3L = 10L
+        const ok = Math.abs(deltaEasy - 800000) <= 1 && Math.abs(deltaMed - 1000000) <= 1;
+        return {
+          ok,
+          expected: "Easy (4 seg): +₹8.00 L; Medium (6 seg): +₹10.00 L",
+          actual: `Easy: +₹${(deltaEasy / 1e5).toFixed(2)} L; Medium: +₹${(deltaMed / 1e5).toFixed(2)} L`
+        };
+      }));
+
+      // C4: Easy Consumer Survey hides media & quality columns and uses price bars
+      s4.push(safeCheck("C4", "Easy Consumer Survey hides media/quality columns and shows price bars", () => {
+        const gEasy = G.createGame({ playerName: "EasySurv", level: "easy", rounds: 3, seed: 53001 });
+        const gMed = G.createGame({ playerName: "MedSurv", level: "medium", rounds: 4, seed: 53002 });
+        const tmpEasy = document.createElement("div");
+        const tmpMed = document.createElement("div");
+
+        REP.renderBoughtReports(gEasy, 0, ["survey"], tmpEasy);
+        REP.renderBoughtReports(gMed, 0, ["survey"], tmpMed);
+
+        const easyHasQual = tmpEasy.querySelectorAll('[data-col="quality"]').length;
+        const easyHasMedia = tmpEasy.querySelectorAll('[data-col="media"]').length;
+        const easyChartType = tmpEasy.querySelector("[data-chart-type]")?.getAttribute("data-chart-type");
+
+        const medHasQual = tmpMed.querySelectorAll('[data-col="quality"]').length;
+        const medHasMedia = tmpMed.querySelectorAll('[data-col="media"]').length;
+        const medChartType = tmpMed.querySelector("[data-chart-type]")?.getAttribute("data-chart-type");
+
+        const ok = easyHasQual === 0 && easyHasMedia === 0 && easyChartType === "price-bars" &&
+          medHasQual > 0 && medHasMedia > 0 && medChartType === "positioning-map";
+        return {
+          ok,
+          expected: "Easy: 0 quality/media cols & chart=price-bars; Med: quality/media cols >0 & chart=positioning-map",
+          actual: `Easy(q=${easyHasQual},m=${easyHasMedia},chart=${easyChartType}); Med(q=${medHasQual},m=${medHasMedia},chart=${medChartType})`
+        };
+      }));
+
+      // Helper to build a game where the player loses AND a game where the player wins (for C5)
+      function buildOutcomeGames() {
+        // Losing game: do nothing on medium (almost guaranteed loss)
+        let loseG = null;
+        for (let s = 54001; s <= 54020; s++) {
+          let g = G.createGame({ playerName: "LoseP", level: "medium", rounds: 4, seed: s });
+          const startD = G.getDecisionsFromFirm(g.firms[0]);
+          for (let r = 1; r <= 4; r++) g = G.playRound(g, structuredClone(startD));
+          const maxP = Math.max(...g.firms.map((f) => f.cumProfit));
+          if (g.firms[0].cumProfit < maxP - 1) { loseG = g; break; }
+        }
+        // Winning game: fix all inherited mistakes to normal + match demand with 4% buffer
+        let winG = null;
+        for (let s = 54101; s <= 54130; s++) {
+          let g = G.createGame({ playerName: "WinP", level: "medium", rounds: 4, seed: s });
+          const m = g.market.startFactorM;
+          const normalSp = Math.round(CFG.starting.salespeoplePerSegment * g.market.segments.length * m);
+          for (let r = 1; r <= 4; r++) {
+            const fm = g.firms[0];
+            const d = G.getDecisionsFromFirm(fm);
+            d.priceV = 20; d.priceP = 35;
+            d.adBudgetV = 12000000 * m; d.adBudgetP = 8000000 * m;
+            d.mediaSplitV = { tv: 0.5, print: 0.2, digital: 0.3 };
+            d.mediaSplitP = { tv: 0.5, print: 0.2, digital: 0.3 };
+            d.salespeopleTotal = normalSp;
+            d.prodV = Math.max(0, fm.lastDemandV * 1.04 - fm.stockUnitsV);
+            d.prodP = Math.max(0, fm.lastDemandP * 1.04 - fm.stockUnitsP);
+            g = G.playRound(g, d);
+          }
+          const maxP = Math.max(...g.firms.map((f) => f.cumProfit));
+          if (g.firms[0].cumProfit >= maxP - 1) { winG = g; break; }
+        }
+        return { loseG, winG };
+      }
+
+      const outcomeGames = buildOutcomeGames();
+
+      // C5: Debrief contains all 8 sections in spec order ("How the winner differed" only when player did not win)
+      s4.push(safeCheck("C5", "Debrief has all 8 sections in spec order ('How the winner differed' only if not 1st)", () => {
+        const tmpLose = document.createElement("div");
+        const tmpWin = document.createElement("div");
+        CH.renderDebrief(outcomeGames.loseG, tmpLose);
+        CH.renderDebrief(outcomeGames.winG, tmpWin);
+
+        const loseOrder = Array.from(tmpLose.querySelectorAll("[data-debrief-section]")).map((el) => el.getAttribute("data-debrief-section"));
+        const winOrder = Array.from(tmpWin.querySelectorAll("[data-debrief-section]")).map((el) => el.getAttribute("data-debrief-section"));
+
+        const expectedLose = [
+          "1-result", "2-scorecard", "3-what-you-did-right", "4-what-cost-you-most",
+          "5-how-winner-differed", "6-things-to-notice", "7-market-events", "8-checklist"
+        ];
+        const expectedWin = [
+          "1-result", "2-scorecard", "3-what-you-did-right", "4-what-cost-you-most",
+          "6-things-to-notice", "7-market-events", "8-checklist"
+        ];
+        const ok = JSON.stringify(loseOrder) === JSON.stringify(expectedLose) &&
+          JSON.stringify(winOrder) === JSON.stringify(expectedWin);
+        return {
+          ok,
+          expected: "Loss: 8 sections in exact order; Win: 7 sections (omitting #5 How the winner differed)",
+          actual: `Loss: ${loseOrder.length} sections (${loseOrder.includes("5-how-winner-differed") ? "incl #5" : "missing #5"}); Win: ${winOrder.length} sections (${winOrder.includes("5-how-winner-differed") ? "ERROR incl #5" : "omits #5"})`
+        };
+      }));
+
+      // C6: Debrief never leaks hidden settings
+      s4.push(safeCheck("C6", "Debrief never leaks hidden settings (acceptable/max price, reach, formulas, params)", () => {
+        const tmp = document.createElement("div");
+        CH.renderDebrief(hardStage4, tmp);
+        const text = tmp.textContent || "";
+        const lower = text.toLowerCase();
+
+        const forbiddenTerms = [
+          "acceptable price", "maximum price", "max price", "media reach",
+          "pricescore", "productscore", "qualitysignal", "awarenessk",
+          "sharesmoothing", "spilloverrate", "pricetilt", "salesforcefactor",
+          "stockbuffer", "dealhabit", "qualitytilt", "beta", "gamma",
+          "mulberry32", "stepround"
+        ];
+        const foundTerms = forbiddenTerms.filter((t) => lower.includes(t));
+
+        // Also ensure no shock size percentage appears in Market Events section
+        const eventsText = tmp.querySelector('[data-debrief-section="7-market-events"]')?.textContent || "";
+        const hasShockSizePct = /\d+\s*%/.test(eventsText);
+
+        const ok = foundTerms.length === 0 && !hasShockSizePct;
+        return {
+          ok,
+          expected: "0 forbidden hidden-setting/formula terms and 0 shock sizes in Market Events",
+          actual: `Forbidden terms found: [${foundTerms.join(", ")}]; Shock % in Market Events: ${hasShockSizePct}`
+        };
+      }));
+
+      // C7: Unfixed mistake -> Things to notice; Fixed mistake -> What you did right (half-way rule)
+      s4.push(safeCheck("C7", "Inherited mistakes: unfixed in 'Things to notice', fixed in 'What you did right' (half-way rule)", () => {
+        const base = G.createGame({ playerName: "MistakeCoach", level: "medium", rounds: 4, seed: 55001 });
+        const m0 = base.inheritedMistakes[0];
+
+        // Branch A: Never fix anything
+        let gUnfixed = structuredClone(base);
+        const keepDec = G.getDecisionsFromFirm(gUnfixed.firms[0]);
+        for (let r = 1; r <= 4; r++) gUnfixed = G.playRound(gUnfixed, structuredClone(keepDec));
+
+        // Branch B: Fix ONLY m0 exactly half-way back (55% back to be cleanly >= 50%), keep others unfixed
+        let gHalfFixed = structuredClone(base);
+        for (let r = 1; r <= 4; r++) {
+          const d = G.getDecisionsFromFirm(gHalfFixed.firms[0]);
+          if (m0.key === "priceV") d.priceV = m0.mistakenValue + 0.55 * (m0.normalValue - m0.mistakenValue);
+          else if (m0.key === "priceP") d.priceP = m0.mistakenValue + 0.55 * (m0.normalValue - m0.mistakenValue);
+          else if (m0.key === "adBudgets") {
+            d.adBudgetV = m0.mistakenValue.V + 0.55 * (m0.normalValue.V - m0.mistakenValue.V);
+            d.adBudgetP = m0.mistakenValue.P + 0.55 * (m0.normalValue.P - m0.mistakenValue.P);
+          } else if (m0.key === "salespeople") {
+            d.salespeopleTotal = Math.round(m0.mistakenValue + 0.60 * (m0.normalValue - m0.mistakenValue));
+          } else if (m0.key === "mediaSplit") {
+            d.mediaSplitV = structuredClone(m0.normalValue);
+            d.mediaSplitP = structuredClone(m0.normalValue);
+          }
+          gHalfFixed = G.playRound(gHalfFixed, d);
+        }
+
+        const domUnfixed = document.createElement("div");
+        const domFixed = document.createElement("div");
+        const debUnfixed = CH.renderDebrief(gUnfixed, domUnfixed);
+        const debFixed = CH.renderDebrief(gHalfFixed, domFixed);
+
+        const unfixedFlagged = debUnfixed.thingsToNotice.some((n) => n.key === "mistake_unfixed") &&
+          debUnfixed.whatYouDidRight.fixedMistakes.length === 0;
+        const fixedListedRight = debFixed.whatYouDidRight.fixedMistakes.some((m) => m.key === m0.key) &&
+          (domFixed.querySelector('[data-debrief-section="3-what-you-did-right"]')?.textContent || "").includes("Fixed inherited issue");
+
+        const ok = unfixedFlagged && fixedListedRight;
+        return {
+          ok,
+          expected: "Unfixed flagged in Things to notice; ≥half-way fixed listed in What you did right",
+          actual: `Mistake=${m0.key} | UnfixedFlagged=${unfixedFlagged} | FixedInRight=${fixedListedRight}`
+        };
+      }));
+
+      // C8: What-if accepts only price, adBudget, production; production impact measured vs exact demand
+      s4.push(safeCheck("C8", "What-if accepts only price/adBudget/production; production impact vs exact demand", () => {
+        const wiPrice = CH.runWhatIf(hardStage4, { round: 2, product: "V", input: "price", newValue: 22 });
+        const wiAd = CH.runWhatIf(hardStage4, { round: 2, product: "V", input: "adBudget", newValue: 15000000 });
+        const wiProd = CH.runWhatIf(hardStage4, { round: 2, product: "V", input: "production", newValue: 5000000 });
+        const wiRejectQual = CH.runWhatIf(hardStage4, { round: 2, product: "V", input: "quality", newValue: 8 });
+        const wiRejectSp = CH.runWhatIf(hardStage4, { round: 2, product: "V", input: "salespeople", newValue: 100 });
+        const wiRejectDisc = CH.runWhatIf(hardStage4, { round: 2, product: "V", input: "discount", newValue: 0.1 });
+
+        const deb = CH.buildDebrief(hardStage4);
+        const prodImpacts = deb.impacts.filter((i) => i.groupKey === "production");
+        const prodTextExplicit = prodImpacts.length === hardStage4.totalRounds &&
+          prodImpacts.every((i) => i.baseline === "exact_demand_minus_opening_stock" && i.text.includes("exact"));
+
+        // Verify exact mathematical match against manual exact-demand replay for round 1
+        const r1Rec = hardStage4.history[1].firms[0];
+        const manualExact = CH.replayFromRound(hardStage4, 1, (d) => {
+          d.prodV = Math.max(0, r1Rec.products.V.demand - r1Rec.products.V.openingStock);
+          d.prodP = Math.max(0, r1Rec.products.P.demand - r1Rec.products.P.openingStock);
+        });
+        const expectedR1ProdImpact = hardStage4.firms[0].cumProfit - manualExact.firms[0].cumProfit;
+        const actualR1ProdImpact = prodImpacts.find((i) => i.round === 1)?.impact;
+        const prodMathMatches = Math.abs(expectedR1ProdImpact - actualR1ProdImpact) < 0.01;
+
+        const ok = wiPrice.ok && wiAd.ok && wiProd.ok &&
+          !wiRejectQual.ok && !wiRejectSp.ok && !wiRejectDisc.ok &&
+          prodTextExplicit && prodMathMatches;
+        return {
+          ok,
+          expected: "3 allowed levers OK, 3 disallowed rejected; production impact vs exact demand − stock",
+          actual: `Allowed=${wiPrice.ok && wiAd.ok && wiProd.ok}, Rejected=${!wiRejectQual.ok && !wiRejectSp.ok && !wiRejectDisc.ok}, ProdBaseline=${prodTextExplicit && prodMathMatches}`
+        };
+      }));
+
+      addStage("Stage 4 — Reports & Coach (C1–C8)", s4);
+
+      // ================================================================
+      // STAGE 5: SAVING RESULTS & FEEDBACK CHECKS (L1–L3)
+      // ================================================================
+      const s5 = [];
+      const LOG = window.GameLogger;
+
+      // Prepare a finished game with suggestions & timing for L1 & L2
+      const logTestState = structuredClone(hardStage4);
+      logTestState.roundTimesSec = [42, 35, 29, 31, 28];
+      logTestState.suggestions = [{ round: 2, screen: "round", text: "Test suggestion note", timestamp: "2026-12-13T10:00:00Z" }];
+      const sampleFb = { q1: 5, q2: 4, q3: 5, q4: "Credit days", q5: "Show profit trend", q6: 9, q7: "yes" };
+
+      // L1: Log builder outputs every column listed in Pilot features as valid JSON
+      s5.push(safeCheck("L1", "Log builder creates every Pilot features column as valid JSON", () => {
+        const expectedCols = [
+          "timestamp", "player", "level", "rounds", "seed", "rank", "cum_profit",
+          "rivals_cum_profit", "decisions", "results", "reports_bought", "seconds_per_round",
+          "mistakes", "mistakes_fixed", "shocks", "scorecard", "suggestions",
+          "q1", "q2", "q3", "q4", "q5", "q6", "q7"
+        ];
+        const payload = LOG.buildLogPayload(logTestState, sampleFb);
+        const missingCols = expectedCols.filter((c) => !(c in payload) || payload[c] === undefined);
+
+        let validJson = false;
+        let parsed = null;
+        try {
+          const serialized = JSON.stringify(payload);
+          parsed = JSON.parse(serialized);
+          validJson = typeof serialized === "string" && serialized.length > 100 && parsed !== null;
+        } catch (e) {
+          validJson = false;
+        }
+
+        const decOk = parsed && Array.isArray(parsed.decisions) && parsed.decisions.length === 5;
+        const resOk = parsed && Array.isArray(parsed.results) && parsed.results.length === 5;
+        const repOk = parsed && Array.isArray(parsed.reports_bought) && parsed.reports_bought.length === 5;
+        const sugOk = parsed && Array.isArray(parsed.suggestions) && parsed.suggestions.length === 1;
+        const scOk = parsed && parsed.scorecard && typeof parsed.scorecard.Price === "number";
+
+        const ok = missingCols.length === 0 && validJson && decOk && resOk && repOk && sugOk && scOk;
+        return {
+          ok,
+          expected: "All 24 spec columns present; valid JSON with decisions, results, reports, scorecard & suggestions",
+          actual: `Columns: ${expectedCols.length - missingCols.length}/${expectedCols.length}; ValidJSON=${validJson}; Dec=${decOk}; Res=${resOk}; Rep=${repOk}; Sug=${sugOk}`
+        };
+      }));
+
+      // L2: Simulated send failure shows "Copy my results" button with the full log
+      s5.push(await safeCheckAsync("L2", "Simulated send failure shows 'Copy my results' button with full log", async () => {
+        const mount = document.createElement("div");
+        LOG.renderFeedbackForm(logTestState, mount);
+
+        mount.querySelector("#fb-q1").value = "5";
+        mount.querySelector("#fb-q2").value = "4";
+        mount.querySelector("#fb-q3").value = "5";
+        mount.querySelector("#fb-q4").value = "None";
+        mount.querySelector("#fb-q5").value = "Looks good";
+        mount.querySelector("#fb-q6").value = "9";
+        mount.querySelector("#fb-q7").value = "no";
+
+        const failingFetch = () => Promise.reject(new Error("Simulated offline failure"));
+        const res = await LOG.submitFeedbackForm(logTestState, mount, {
+          url: "https://example.invalid/apps-script",
+          fetchFn: failingFetch
+        });
+
+        const fallbackBox = mount.querySelector("#fb-copy-fallback");
+        const copyBtn = mount.querySelector("#btn-copy-results");
+        const btnVisible = fallbackBox && fallbackBox.style.display !== "none";
+        const btnTextOk = copyBtn && copyBtn.textContent.trim() === "Copy my results";
+        const attachedJson = copyBtn ? copyBtn.getAttribute("data-log-json") : "";
+
+        let parsedLog = null;
+        try { parsedLog = JSON.parse(attachedJson); } catch (e) {}
+        const hasFullLog = parsedLog && parsedLog.player === logTestState.playerName &&
+          parsedLog.seed === logTestState.seed && parsedLog.q6 === 9 &&
+          Array.isArray(parsedLog.decisions) && parsedLog.decisions.length === 5;
+
+        const ok = !res.ok && btnVisible && btnTextOk && hasFullLog;
+        return {
+          ok,
+          expected: "Failed POST reveals 'Copy my results' button containing full parseable JSON log",
+          actual: `SendFailed=${!res.ok}; BoxVisible=${btnVisible}; LabelOK=${btnTextOk}; FullLogValid=${!!hasFullLog} (${attachedJson.length} chars)`
+        };
+      }));
+
+      // L3: Apps Script (apps-script.gs) defines doPost() & testDoPost() and writes header + sample row
+      s5.push(safeCheck("L3", "Apps Script includes doPost() & testDoPost() writing a 24-column sample row", () => {
+        const hasFns = typeof window.doPost === "function" && typeof window.testDoPost === "function";
+        if (!hasFns) {
+          return {
+            ok: false,
+            expected: "doPost() and testDoPost() defined in apps-script.gs",
+            actual: "Missing doPost or testDoPost"
+          };
+        }
+
+        // Run testDoPost() against an in-memory mock SpreadsheetApp & ContentService
+        const rowsWritten = [];
+        const prevSS = window.SpreadsheetApp;
+        const prevCS = window.ContentService;
+        let responseObj = null;
+
+        try {
+          window.SpreadsheetApp = {
+            getActiveSpreadsheet: () => ({
+              getSheets: () => [{
+                getLastRow: () => rowsWritten.length,
+                appendRow: (row) => { rowsWritten.push(row); }
+              }]
+            })
+          };
+          window.ContentService = {
+            MimeType: { JSON: "application/json" },
+            createTextOutput: (txt) => ({
+              _text: txt,
+              setMimeType: function () { return this; }
+            })
+          };
+
+          const out = window.testDoPost();
+          responseObj = JSON.parse(out._text);
+        } finally {
+          window.SpreadsheetApp = prevSS;
+          window.ContentService = prevCS;
+        }
+
+        const headerOk = rowsWritten.length === 2 &&
+          JSON.stringify(rowsWritten[0]) === JSON.stringify(LOG.LOG_COLUMNS);
+        const sampleRowOk = rowsWritten.length === 2 && rowsWritten[1].length === LOG.LOG_COLUMNS.length &&
+          rowsWritten[1][1] === "Sample Tester" &&
+          responseObj && responseObj.status === "ok";
+
+        const ok = headerOk && sampleRowOk;
+        return {
+          ok,
+          expected: "testDoPost() appends 24-column header + 24-column sample row and returns {status:'ok'}",
+          actual: `Rows written=${rowsWritten.length}; HeaderCols=${rowsWritten[0] ? rowsWritten[0].length : 0}; SampleCols=${rowsWritten[1] ? rowsWritten[1].length : 0}; Status=${responseObj ? responseObj.status : "error"}`
+        };
+      }));
+
+      addStage("Stage 5 — Saving Results & Feedback (L1–L3)", s5);
+
+      // ================================================================
+      // RENDER RESULTS & BUILD PLAIN-TEXT REPORT
+      // ================================================================
+      const topbar = document.getElementById("topbar");
+      const bannerText = document.getElementById("banner-text");
+      if (totalFailed === 0) {
+        topbar.classList.add("all-pass");
+        bannerText.textContent = `ALL CHECKS PASSED (${totalPassed}/${totalActive})`;
+      } else {
+        topbar.classList.add("has-fail");
+        bannerText.textContent = `${totalFailed} CHECKS FAILED (${totalPassed}/${totalActive} passed)`;
+      }
+
+      const root = document.getElementById("stages-root");
+      const reportLines = [];
+      reportLines.push(bannerText.textContent);
+      reportLines.push("=".repeat(60));
+
+      stages.forEach((st) => {
+        const card = document.createElement("div");
+        card.className = "stage-card";
+
+        const activeInStage = st.checks.filter((c) => c.status !== "NOT BUILT YET");
+        const passInStage = activeInStage.filter((c) => c.status.startsWith("PASS")).length;
+        const headerBadge = activeInStage.length === 0
+          ? `<span class="badge badge-pending">NOT BUILT YET</span>`
+          : `<span class="badge ${passInStage === activeInStage.length ? "badge-pass" : "badge-fail"}">${passInStage}/${activeInStage.length} PASSED</span>`;
+
+        reportLines.push("");
+        reportLines.push(st.title);
+        reportLines.push("-".repeat(60));
+
+        let rowsHtml = "";
+        st.checks.forEach((c) => {
+          const badgeClass = c.status === "PASS" ? "badge-pass"
+            : c.status === "PASS (WARN)" ? "badge-warn"
+            : c.status === "FAIL" ? "badge-fail"
+            : "badge-pending";
+
+          rowsHtml += `
+            <tr>
+              <td class="code-id">${c.id}</td>
+              <td>${c.name}${c.note ? `<div class="warn-note">Note: ${c.note}</div>` : ""}</td>
+              <td><span class="badge ${badgeClass}">${c.status}</span></td>
+              <td>${c.expected}</td>
+              <td>${c.actual}</td>
+            </tr>
+          `;
+          reportLines.push(`[${c.status}] ${c.id} - ${c.name} | Expected: ${c.expected} | Actual: ${c.actual}${c.note ? " | Note: " + c.note : ""}`);
+        });
+
+        card.innerHTML = `
+          <div class="stage-header">
+            <span>${st.title}</span>
+            ${headerBadge}
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:65px;">ID</th>
+                <th style="width:28%;">Check</th>
+                <th style="width:125px;">Status</th>
+                <th style="width:27%;">Expected</th>
+                <th>Actual</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        `;
+        root.appendChild(card);
+      });
+
+      const fullReportText = reportLines.join("\n");
+      const copyBtn = document.getElementById("copy-btn");
+      copyBtn.addEventListener("click", () => {
+        const done = () => {
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => { copyBtn.textContent = "Copy report"; }, 1800);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(fullReportText).then(done).catch(() => fallbackCopy(fullReportText, done));
+        } else {
+          fallbackCopy(fullReportText, done);
+        }
+      });
+
+      function fallbackCopy(text, onDone) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta);
+        onDone();
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Company Game — Business Simulation Pilot</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span>Company Game</span>
+        <span class="brand-pill">Pilot</span>
+      </div>
+      <div id="header-meta" class="header-meta">FMCG Business Simulation</div>
+      <div class="header-actions">
+        <button id="btn-glossary" class="btn btn-ghost" type="button">Glossary</button>
+        <button id="btn-suggest" class="btn btn-ghost" type="button">Suggest a change</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="app-root">
+    <!-- ==================== SCREEN 1: START ==================== -->
+    <section id="screen-start" class="screen active" data-screen="start">
+      <div id="resume-banner" class="banner banner-info" style="display:none;"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Start a New Game</h2>
+          <p class="card-subtitle">Run an Indian FMCG company selling a Value (V) and a Premium (P) product against 3 computer rivals. Highest cumulative net profit wins.</p>
+
+          <form id="start-form">
+            <div class="form-row">
+              <label for="input-player-name">Your name or nickname</label>
+              <input id="input-player-name" type="text" placeholder="e.g. Vatsal" maxlength="40" required />
+            </div>
+
+            <div class="form-row">
+              <label for="select-level">Difficulty level</label>
+              <select id="select-level">
+                <option value="easy">Easy — 4 segments, 2 channels, 12 decisions, no market shocks</option>
+                <option value="medium" selected>Medium — 6 segments, 3 channels (+E-comm), 16 decisions, 1 shock</option>
+                <option value="hard">Hard — 6 segments, 4 channels (+Quick-comm), 19 decisions, 2–3 shocks</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label for="select-rounds">Game length (quarters)</label>
+              <select id="select-rounds">
+                <option value="3">3 quarters</option>
+                <option value="4" selected>4 quarters</option>
+                <option value="5">5 quarters</option>
+              </select>
+            </div>
+
+            <div id="url-seed-note" class="banner banner-info" style="display:none;"></div>
+
+            <button id="btn-start-game" class="btn btn-primary btn-lg" type="submit">Start Simulation</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>How to Play</h2>
+          <p><strong>Goal:</strong> Earn the highest <strong>cumulative net profit</strong> over the played quarters. Each round represents one quarter.</p>
+          <p class="muted">Before Quarter 1 starts, the simulation runs a history quarter (Quarter 0) so you can inspect your starting business. The previous management made some decisions you may want to review.</p>
+          <h3>Quick guide to decisions</h3>
+          <ul class="how-to-list">
+            <li><strong>Price (V &amp; P):</strong> Higher prices earn more margin per unit but lower buyer demand; jumping price paid by over 5% triggers buyer churn.</li>
+            <li><strong>Discount (0–25%):</strong> Temporarily boosts demand and clears excess stock, but cuts revenue per unit.</li>
+            <li><strong>Ad budget &amp; Media split:</strong> Builds awareness across segments; match TV, Print and Digital to where your target buyers spend time.</li>
+            <li><strong>Production (lakh units):</strong> Match expected demand minus opening stock. Going above normal capacity triggers overtime costs.</li>
+            <li><strong>Quality (1–10, Med/Hard):</strong> Align with what buyers want; higher quality raises unit cost and takes two quarters to be fully noticed.</li>
+            <li><strong>Salespeople &amp; Rural %:</strong> Drives Kirana (General Trade) availability; hiring or letting staff go incurs transition costs.</li>
+            <li><strong>Trade margins (GT &amp; MT):</strong> Higher margins improve retail availability but reduce your net revenue per unit.</li>
+            <li><strong>Credit days, New plants &amp; Loans (Hard):</strong> Longer credit boosts GT reach but ties up cash and risks bad debts. New plants cost ₹2 Cr and come online two quarters later.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: ROUND ==================== -->
+    <section id="screen-round" class="screen" data-screen="round">
+      <div class="card">
+        <h2 id="round-heading">Quarter 1 — Briefing &amp; News</h2>
+        <div id="round-briefing-note" class="banner banner-info" style="display:none;"></div>
+        <ul id="round-news-list" class="news-list"></ul>
+      </div>
+
+      <div class="card">
+        <h2 id="round-last-results-title">Last Quarter's Results (Quarter 0)</h2>
+        <div id="round-last-results-mount"></div>
+      </div>
+
+      <div class="card">
+        <h2>Free Market Overview</h2>
+        <div id="round-overview-mount"></div>
+      </div>
+
+      <div class="card">
+        <h2>Research Reports (Optional)</h2>
+        <p class="card-subtitle">Each report opens immediately and covers last quarter. Its fee is added to this quarter's marketing cost.</p>
+        <div id="round-reports-mount"></div>
+        <div id="round-reports-output"></div>
+      </div>
+
+      <div class="card">
+        <h2 id="decision-form-title">Your Decisions for Quarter 1</h2>
+        <p class="card-subtitle">Every field is pre-filled with last quarter's setting. Adjust what you want to change, then submit.</p>
+
+        <form id="decision-form" novalidate>
+          <div id="decision-fields-mount"></div>
+
+          <div id="validation-errors" class="banner banner-danger" style="display:none;"></div>
+          <div id="validation-warnings" class="banner banner-warn" style="display:none;"></div>
+
+          <div class="actions-bar">
+            <span id="decision-count-label" class="muted"></span>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btn-submit-round" class="btn btn-primary btn-lg" type="submit">Submit Quarter Decisions</button>
+              <button id="btn-confirm-warnings" class="btn btn-warn btn-lg" type="button" style="display:none;">Submit Anyway (Ignore Warnings)</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 3: RESULTS ==================== -->
+    <section id="screen-results" class="screen" data-screen="results">
+      <div class="card">
+        <div class="actions-bar" style="margin-top:0; margin-bottom:12px;">
+          <h2 id="results-heading" style="margin:0;">Quarter 1 Results</h2>
+          <button id="btn-next-round-top" class="btn btn-primary" type="button">Continue to Next Quarter →</button>
+        </div>
+        <div id="results-pnl-mount"></div>
+      </div>
+
+      <div class="card">
+        <h2>Free Market Overview</h2>
+        <div id="results-overview-mount"></div>
+      </div>
+
+      <div id="results-reports-card" class="card" style="display:none;">
+        <h2>Research Reports Bought This Quarter</h2>
+        <div id="results-reports-mount"></div>
+      </div>
+
+      <div class="actions-bar">
+        <span class="muted">Progress is automatically saved to your browser.</span>
+        <button id="btn-next-round-bottom" class="btn btn-primary btn-lg" type="button">Continue to Next Quarter →</button>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 4: END ==================== -->
+    <section id="screen-end" class="screen" data-screen="end">
+      <div class="card">
+        <div class="actions-bar" style="margin-top:0; margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;">Final Leaderboard</h2>
+            <p id="end-summary-line" class="card-subtitle" style="margin:4px 0 0;"></p>
+          </div>
+          <button id="btn-play-again" class="btn btn-secondary" type="button">Play New Game</button>
+        </div>
+
+        <div id="end-seed-banner" class="banner banner-info"></div>
+        <div id="end-leaderboard-mount"></div>
+
+        <div class="grid-2" style="margin-top:16px;">
+          <div>
+            <h3>Cumulative Net Profit</h3>
+            <div class="chart-box"><canvas id="chart-end-cum"></canvas></div>
+          </div>
+          <div>
+            <h3>Net Profit by Quarter</h3>
+            <div class="chart-box"><canvas id="chart-end-round"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="end-debrief-card">
+        <h2>Coach Debrief</h2>
+        <div id="end-debrief-mount">
+          <p class="muted">Coach debrief will appear here once Stage 4 (coach.js) is added.</p>
+        </div>
+      </div>
+
+      <div class="card" id="end-whatif-card">
+        <h2>What-If Replay</h2>
+        <div id="end-whatif-mount">
+          <p class="muted">What-if simulator will appear here once Stage 4 (coach.js) is added.</p>
+        </div>
+      </div>
+
+      <div class="card" id="end-feedback-card">
+        <h2>Pilot Feedback</h2>
+        <div id="end-feedback-mount">
+          <p class="muted">Feedback form and Google Sheet logging will appear here once Stage 5 (logger.js) is added.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== GLOSSARY MODAL ==================== -->
+  <div id="modal-glossary" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Business Simulation Glossary</h3>
+        <button class="btn btn-secondary btn-sm" type="button" data-close-modal="modal-glossary">Close</button>
+      </div>
+      <dl id="glossary-list" class="glossary-list"></dl>
+    </div>
+  </div>
+
+  <!-- ==================== SUGGEST A CHANGE MODAL ==================== -->
+  <div id="modal-suggest" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Suggest a Change</h3>
+        <button class="btn btn-secondary btn-sm" type="button" data-close-modal="modal-suggest">Close</button>
+      </div>
+      <p class="muted">Spotted something confusing or want a tweak? Your note is tagged with the current screen and quarter and saved with your game log.</p>
+      <div class="form-row">
+        <label for="input-suggestion-text">Your note</label>
+        <textarea id="input-suggestion-text" rows="4" placeholder="Write your suggestion here..."></textarea>
+      </div>
+      <div class="actions-bar">
+        <span id="suggest-status" class="muted"></span>
+        <button id="btn-save-suggestion" class="btn btn-primary" type="button">Save Note</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Core Scripts -->
+  <script src="config.js"></script>
+  <script src="engine.js"></script>
+  <script src="game.js"></script>
+  <script src="rivals.js"></script>
+  <script src="reports.js"></script>
+  <script src="coach.js"></script>
+  <script src="logger.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>
