@@ -278,6 +278,14 @@ window.GameManager = (function () {
     return { firms: currentFirms, appliedMistakes, testSeed };
   }
 
+
+  function generateGameId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return "g-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) + "-" + Math.random().toString(36).slice(2, 6);
+  }
+
   function createGame(params) {
     const playerName = (params && params.playerName ? String(params.playerName).trim() : "") || "Player";
     const level = params && CFG.levels[params.level] ? params.level : "medium";
@@ -293,11 +301,13 @@ window.GameManager = (function () {
     const shocks = drawShocks(level, totalRounds, rng);
     const initialFirms = createStartingFirms(playerName, level, market, startingPlants, rng);
 
+    const gameId = (params && params.gameId) ? String(params.gameId) : generateGameId();
     const baseState = {
-      seed, playerName, level, totalRounds, round: 0, market, shocks, firms: initialFirms,
+      gameId, seed, playerName, level, totalRounds, round: 0, market, shocks, firms: initialFirms,
       inheritedMistakes: [], mistakeTestSeed: null, preRound0Firms: null,
       history: [], roundSnapshots: {}, roundReplayData: {}, suggestions: [], roundTimesSec: [],
-      rivalStrategies: null, rivalNews: {}, rngState: rng.getState()
+      rivalStrategies: null, rivalNews: {}, initialLogSent: false, autoLogResult: null,
+      rngState: rng.getState()
     };
 
     const mistakeOutcome = selectInheritedMistakes(baseState, rng);
@@ -368,7 +378,7 @@ window.GameManager = (function () {
   }
 
   return {
-    createGame, playRound, getDecisionsFromFirm, revertMistakeOnFirm0, evaluateTwoQuarterProfit,
+    generateGameId, createGame, playRound, getDecisionsFromFirm, revertMistakeOnFirm0, evaluateTwoQuarterProfit,
     getRoundNews, saveState, loadState, clearState
   };
 })();

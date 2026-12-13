@@ -1063,8 +1063,18 @@ window.GameUI = (function () {
     const playedRound = s.round;
     const nextState = GM.playRound(s, dec);
     nextState.pendingReports = { market: false, survey: false, competitor: false };
+    if (s._skipAutoLog) nextState._skipAutoLog = true;
     activeState = nextState;
     GM.saveState(activeState);
+
+    // Automatically POST full game log as soon as the final round finishes (do not wait for feedback)
+    if (playedRound >= activeState.totalRounds &&
+        !activeState._skipAutoLog &&
+        !activeState.initialLogSent &&
+        window.GameLogger &&
+        typeof window.GameLogger.autoSendGameLog === "function") {
+      window.GameLogger.autoSendGameLog(activeState);
+    }
 
     renderResultsScreen(playedRound);
     return { submitted: true, errors: [], warnings: check.warnings };
@@ -1083,6 +1093,20 @@ window.GameUI = (function () {
     const btnBot = qs("btn-next-round-bottom");
     if (btnTop) btnTop.textContent = btnLabel;
     if (btnBot) btnBot.textContent = btnLabel;
+
+    const autoMount = qs("results-autolog-status");
+    if (autoMount) {
+      if (isFinal && window.GameLogger && s.autoLogResult) {
+        window.GameLogger.renderAutoLogStatusInto(autoMount, s.autoLogResult, { compact: true });
+        window.GameLogger.onAutoSendUpdate(s.gameId, (res) => {
+          if (currentScreen === "results" && activeState && activeState.gameId === s.gameId) {
+            window.GameLogger.renderAutoLogStatusInto(autoMount, res, { compact: true });
+          }
+        });
+      } else {
+        autoMount.innerHTML = "";
+      }
+    }
 
     const pnlMount = qs("results-pnl-mount");
     if (pnlMount) pnlMount.innerHTML = renderFirmResultsHtml(s, playedRound);
@@ -1396,6 +1420,7 @@ window.GameUI = (function () {
       if (customRoot) rootDoc = customRoot;
       const totalRounds = CFG.levels[level].defaultRounds;
       startNewGame({ playerName: "DemoPlayer", level, rounds: totalRounds, seed });
+      activeState._skipAutoLog = true;
 
       for (let r = 1; r <= totalRounds; r++) {
         // Match production to last demand minus stock in the actual DOM form inputs

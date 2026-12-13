@@ -1,4 +1,4 @@
-// logger.js — End-screen feedback form, game log builder, Google Sheets POST & copy fallback
+// logger.js — Automatic end-of-game logging, feedback update POST, and Copy-my-results fallback
 // Relies on window.GAME_CONFIG and window.Coach
 
 window.GameLogger = (function () {
@@ -8,6 +8,7 @@ window.GameLogger = (function () {
 
   const LOG_COLUMNS = [
     "timestamp",
+    "gameId",
     "player",
     "level",
     "rounds",
@@ -32,6 +33,9 @@ window.GameLogger = (function () {
     "q6",
     "q7"
   ];
+
+  // Active listeners waiting for an in-flight auto-send to finish
+  const autoSendListeners = new Map();
 
   function escapeHtml(str) {
     return String(str)
@@ -64,7 +68,18 @@ window.GameLogger = (function () {
     if (typeof onDone === "function") onDone();
   }
 
-  // --- Build Complete Row Payload (all 24 columns from Pilot features section) ---
+  function ensureGameId(state) {
+    if (!state.gameId) {
+      if (window.GameManager && typeof window.GameManager.generateGameId === "function") {
+        state.gameId = window.GameManager.generateGameId();
+      } else {
+        state.gameId = "g-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      }
+    }
+    return state.gameId;
+  }
+
+  // --- Build Complete 25-Column Row Payload (with gameId; feedback columns blank when omitted) ---
   function buildLogPayload(state, feedback) {
     const fb = feedback || {};
     const totalRounds = state.totalRounds;
@@ -159,6 +174,7 @@ window.GameLogger = (function () {
 
     return {
       timestamp: new Date().toISOString(),
+      gameId: ensureGameId(state),
       player: state.playerName || "Player",
       level: state.level,
       rounds: totalRounds,
@@ -230,6 +246,82 @@ window.GameLogger = (function () {
     }
   }
 
+  // --- Render Inline Auto-Save Status + Copy Fallback into a Container ---
+  function renderAutoLogStatusInto(container, res, opts) {
+    if (!container || !res) return;
+    const compact = opts && opts.compact;
+    if (res.status === "sending") {
+      container.innerHTML = `<div class="banner banner-info">Saving your game results automatically...</div>`;
+      return;
+    }
+    if (res.ok) {
+      container.innerHTML = `<div class="banner banner-success"><strong>Game results saved!</strong>${compact ? "" : " You can leave optional feedback below to add your ratings to the same record."}</div>`;
+      return;
+    }
+    container.innerHTML = `
+      <div class="banner banner-warn">
+        <strong>Could not save your game results automatically</strong> (${escapeHtml(res.error || "Unknown error")}).
+        Click <strong>Copy my results</strong> below and paste it to Vatsal so your game isn't lost.
+        <div style="margin-top:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button class="btn btn-warn btn-sm js-autolog-copy-btn" type="button">Copy my results</button>
+          <span class="muted js-autolog-copy-status"></span>
+        </div>
+      </div>
+    `;
+    const btn = container.querySelector(".js-autolog-copy-btn");
+    const st = container.querySelector(".js-autolog-copy-status");
+    if (btn) {
+      btn.setAttribute("data-log-json", res.jsonBody || "");
+      btn.addEventListener("click", () => {
+        copyToClipboard(res.jsonBody || "", () => {
+          if (st) st.textContent = "Copied to clipboard!";
+          setTimeout(() => { if (st) st.textContent = ""; }, 2000);
+        });
+      });
+    }
+  }
+
+  function notifyAutoSendListeners(gameId, res) {
+    const fns = autoSendListeners.get(gameId);
+    if (!fns) return;
+    fns.forEach((fn) => { try { fn(res); } catch (e) {} });
+  }
+
+  function onAutoSendUpdate(gameId, fn) {
+    if (!autoSendListeners.has(gameId)) autoSendListeners.set(gameId, []);
+    autoSendListeners.get(gameId).push(fn);
+  }
+
+  // --- Automatically POST Full Game Log Right When the Final Round Finishes ---
+  async function autoSendGameLog(state, sendOptions) {
+    const gameId = ensureGameId(state);
+    if (state.initialLogSent && state.autoLogResult && state.autoLogResult.ok) {
+      return state.autoLogResult;
+    }
+
+    const payload = buildLogPayload(state, null); // Feedback columns blank
+    state.autoLogResult = { status: "sending", ok: false, payload, jsonBody: JSON.stringify(payload) };
+    notifyAutoSendListeners(gameId, state.autoLogResult);
+
+    const res = await sendLog(payload, sendOptions);
+    const finalRes = {
+      status: res.ok ? "sent" : "failed",
+      ok: res.ok,
+      error: res.error || "",
+      payload,
+      jsonBody: res.jsonBody
+    };
+
+    state.autoLogResult = finalRes;
+    if (res.ok) state.initialLogSent = true;
+    if (window.GameManager && typeof window.GameManager.saveState === "function" && !(sendOptions && sendOptions.skipPersist)) {
+      window.GameManager.saveState(state);
+    }
+
+    notifyAutoSendListeners(gameId, finalRes);
+    return finalRes;
+  }
+
   // --- Read Feedback Form Values ---
   function readFeedbackForm(mountEl) {
     const val = (sel) => {
@@ -247,12 +339,22 @@ window.GameLogger = (function () {
     };
   }
 
-  // --- Handle Feedback Submission (exposed for L2 testing) ---
+  function showCopyFallbackBox(mountEl, jsonBody) {
+    const copyBox = mountEl.querySelector("#fb-copy-fallback");
+    const copyBtn = mountEl.querySelector("#btn-copy-results");
+    const previewEl = mountEl.querySelector("#fb-log-preview");
+    if (copyBox && copyBtn) {
+      copyBox.style.display = "block";
+      copyBtn.setAttribute("data-log-json", jsonBody || "");
+      if (previewEl) previewEl.value = jsonBody || "";
+    }
+  }
+
+  // --- Submit Feedback (POSTs again with the SAME gameId + filled feedback columns) ---
   async function submitFeedbackForm(state, mountEl, sendOptions) {
     const fb = readFeedbackForm(mountEl);
     const statusEl = mountEl.querySelector("#fb-status");
     const copyBox = mountEl.querySelector("#fb-copy-fallback");
-    const copyBtn = mountEl.querySelector("#btn-copy-results");
     const submitBtn = mountEl.querySelector("#btn-submit-feedback");
 
     if (!fb.q1 || !fb.q2 || !fb.q3 || fb.q6 === "" || !fb.q7) {
@@ -265,36 +367,40 @@ window.GameLogger = (function () {
     const payload = buildLogPayload(state, fb);
     if (submitBtn) submitBtn.disabled = true;
     if (statusEl) {
-      statusEl.innerHTML = `<div class="banner banner-info">Sending your game results and feedback...</div>`;
+      statusEl.innerHTML = `<div class="banner banner-info">Sending your feedback...</div>`;
     }
 
     const res = await sendLog(payload, sendOptions);
 
     if (res.ok) {
-      if (statusEl) {
-        statusEl.innerHTML = `<div class="banner banner-success"><strong>Saved!</strong> Your game results and feedback have been recorded. Thank you for testing!</div>`;
+      state.initialLogSent = true;
+      state.feedbackSent = true;
+      state.autoLogResult = { status: "sent", ok: true, error: "", payload, jsonBody: res.jsonBody };
+      if (window.GameManager && typeof window.GameManager.saveState === "function" && !(sendOptions && sendOptions.skipPersist)) {
+        window.GameManager.saveState(state);
       }
+      if (statusEl) {
+        statusEl.innerHTML = `<div class="banner banner-success"><strong>Feedback saved!</strong> Your ratings and comments have been added to your game record. Thank you for testing!</div>`;
+      }
+      const autoStatusEl = mountEl.querySelector("#fb-auto-status");
+      if (autoStatusEl) autoStatusEl.innerHTML = "";
       if (copyBox) copyBox.style.display = "none";
       return { ok: true, payload, jsonBody: res.jsonBody };
     }
 
-    // Failure -> show "Copy my results" button with the full log
+    // Failure -> show "Copy my results" button with the full log (including feedback)
     if (submitBtn) submitBtn.disabled = false;
     if (statusEl) {
-      statusEl.innerHTML = `<div class="banner banner-warn"><strong>Could not send automatically</strong> (${escapeHtml(res.error)}). Click <strong>Copy my results</strong> below and paste it to Vatsal instead.</div>`;
+      statusEl.innerHTML = `<div class="banner banner-warn"><strong>Could not send feedback automatically</strong> (${escapeHtml(res.error)}). Click <strong>Copy my results</strong> below and paste it to Vatsal instead.</div>`;
     }
-    if (copyBox && copyBtn) {
-      copyBox.style.display = "block";
-      copyBtn.setAttribute("data-log-json", res.jsonBody);
-      const previewEl = mountEl.querySelector("#fb-log-preview");
-      if (previewEl) previewEl.value = res.jsonBody;
-    }
+    showCopyFallbackBox(mountEl, res.jsonBody);
     return { ok: false, payload, jsonBody: res.jsonBody, error: res.error };
   }
 
-  // --- Render Feedback Form on End Screen ---
+  // --- Render Feedback Form + Auto-Save Status on End Screen ---
   function renderFeedbackForm(state, mountEl) {
     if (!mountEl) return;
+    const gameId = ensureGameId(state);
 
     const ratingOpts = (min, max) => {
       let html = `<option value="">Select (${min}–${max})</option>`;
@@ -303,7 +409,8 @@ window.GameLogger = (function () {
     };
 
     mountEl.innerHTML = `
-      <p class="muted" style="margin-top:0;">Please share quick feedback — clicking Submit sends your game log and answers to the pilot Sheet.</p>
+      <div id="fb-auto-status" style="margin-bottom:12px;"></div>
+      <p class="muted" style="margin-top:0;">Your game log is sent automatically as soon as the final quarter finishes. Share quick feedback below to attach your ratings to the same game record.</p>
       <form id="pilot-feedback-form" novalidate>
         <div class="grid-3">
           <div class="form-row">
@@ -347,8 +454,8 @@ window.GameLogger = (function () {
         </div>
 
         <div class="actions-bar">
-          <span class="muted">Suggestions recorded during this game: ${(state.suggestions || []).length}</span>
-          <button id="btn-submit-feedback" class="btn btn-primary btn-lg" type="submit">Send Results &amp; Feedback</button>
+          <span class="muted">Game ID: <code>${escapeHtml(gameId)}</code> • Suggestions recorded: ${(state.suggestions || []).length}</span>
+          <button id="btn-submit-feedback" class="btn btn-primary btn-lg" type="submit">Send Feedback</button>
         </div>
       </form>
 
@@ -364,6 +471,23 @@ window.GameLogger = (function () {
         <textarea id="fb-log-preview" rows="3" readonly style="font-family:monospace; font-size:0.78rem;"></textarea>
       </div>
     `;
+
+    const autoStatusEl = mountEl.querySelector("#fb-auto-status");
+    const syncAutoStatus = (res) => {
+      if (!res) return;
+      renderAutoLogStatusInto(autoStatusEl, res, { compact: false });
+      if (res.status === "failed" && res.jsonBody) {
+        showCopyFallbackBox(mountEl, res.jsonBody);
+      } else if (res.ok && !mountEl.querySelector("#fb-status").textContent.trim()) {
+        const box = mountEl.querySelector("#fb-copy-fallback");
+        if (box) box.style.display = "none";
+      }
+    };
+
+    if (state.autoLogResult) {
+      syncAutoStatus(state.autoLogResult);
+    }
+    onAutoSendUpdate(gameId, syncAutoStatus);
 
     const form = mountEl.querySelector("#pilot-feedback-form");
     if (form) {
@@ -388,8 +512,12 @@ window.GameLogger = (function () {
 
   return {
     LOG_COLUMNS,
+    ensureGameId,
     buildLogPayload,
     sendLog,
+    autoSendGameLog,
+    renderAutoLogStatusInto,
+    onAutoSendUpdate,
     renderFeedbackForm,
     submitFeedbackForm
   };
